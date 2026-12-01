@@ -16,6 +16,7 @@ import time
 
 from consult_context import Failure, require, comparable, validate_items
 from consult_process import CLEANUP_FAILED, supervise_linux
+from consult_trace import RequestReader
 
 
 FEATURES_OFF = ('shell_tool view_image goals request_permissions_tool '
@@ -661,7 +662,9 @@ def verify_guidance(request, history_end):
 def _verify_requests(root, thread, expected, caller, location):
     model = json.loads((root / 'models.json').read_text(encoding='utf-8'))['models'][0]
     observed = []
-    for trace in sorted((root / 'trace').rglob('*.jsonl')):
+    trace_root = root / 'trace'
+    requests = RequestReader(trace_root)
+    for trace in sorted(trace_root.rglob('*.jsonl')):
         for record_index, line in enumerate(trace.read_text(encoding='utf-8').splitlines()):
             location['recordIndex'] = record_index
             event = json.loads(line)
@@ -669,12 +672,7 @@ def _verify_requests(root, thread, expected, caller, location):
             if payload.get('type') != 'inference_started':
                 continue
             require(event.get('thread_id') == thread, 'trace', 'Unexpected inference thread in consultation trace.')
-            relative = payload.get('request_payload', {}).get('path')
-            require(isinstance(relative, str), 'trace', 'Actual inference request path is missing.')
-            path = (trace.parent / relative).resolve()
-            require(path.is_relative_to((root / 'trace').resolve()) and path.is_file(),
-                    'trace', 'Actual inference request payload is unavailable.')
-            request = json.loads(path.read_text(encoding='utf-8'))
+            request = requests.read(trace.parent, payload.get('request_payload', {}))
             actual = {'model': request.get('model'), 'effort': request.get('reasoning', {}).get('effort')}
             if actual != expected:
                 raise Failure('mismatch', 'Actual consultation model or effort differs from its expected dial.', actual,

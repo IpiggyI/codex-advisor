@@ -256,6 +256,15 @@ and tool results. Image URLs, bytes, text, and ordering must still match exactly
 other detail changes and omission without that catalog setting fail. Missing trace
 evidence, a nonempty tool inventory, or any dial mismatch fails the consultation.
 
+The verifier reads both bundle-local request files and Codex's Zstandard trace
+shards. A sharded reference identifies a numbered shard and a raw payload ID.
+The verifier reads that record and reassembles any ordered parts before parsing
+the request JSON. A flushed record can be read before the native writer seals
+its frame. The request and each part must have a complete capture and a complete
+record. Missing, truncated, or malformed evidence fails with `code=trace`.
+Shard decoding uses the system `libzstd` on POSIX and the native `libzstd.dll`
+from the Git for Windows installation that supplies `sh.exe` on Windows.
+
 The advisor is asked for exactly one structured `plan`, `correction`, or `stop`.
 Within the caller's existing session record, the tool-call event is **started**.
 A returned MCP `structuredContent.status` of `succeeded`, with `isError=false`,

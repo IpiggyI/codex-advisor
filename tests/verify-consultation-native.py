@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -530,16 +531,98 @@ class NativeRequest(unittest.TestCase):
             message(native.GUIDANCE), message('Return process consultation for the caller now.', 'user')]
         return request
 
-    def verify(self, request, lite=True):
+    def verify(self, request, lite=True, sharded=None):
         with tempfile.TemporaryDirectory(prefix='ca-native-request-') as directory:
             root = Path(directory)
             (root / 'models.json').write_text(json.dumps({'models': [{'use_responses_lite': lite}]}))
             trace = root / 'trace/rollout'
             trace.mkdir(parents=True)
-            (trace / 'request.json').write_text(json.dumps(request))
-            (trace / 'events.jsonl').write_text(json.dumps({'thread_id': 'advisor', 'payload': {
-                'type': 'inference_started', 'request_payload': {'path': 'request.json'}}}) + '\n')
+            if sharded is None:
+                (trace / 'request.json').write_text(json.dumps(request))
+                references = [{'path': 'request.json'}]
+            else:
+                references, shards = sharded
+                (trace / 'payloads').mkdir()
+                for number, contents in shards.items():
+                    (trace / 'payloads' / f'{number:06}.zst').write_bytes(contents)
+            events = [{'thread_id': 'advisor', 'payload': {
+                'type': 'inference_started', 'request_payload': reference}} for reference in references]
+            (trace / 'events.jsonl').write_text(''.join(json.dumps(event) + '\n' for event in events))
             return native.verify_requests(root, 'advisor', EXPECTED, CALLER)
+
+    @staticmethod
+    def raw_record(identity, body):
+        token = identity.encode('utf-8')
+        return struct.pack('<HQ', len(token), len(body)) + token + body
+
+    @staticmethod
+    def zstd_frame(data, sealed=True):
+        # One uncompressed Zstandard block, with the final-block flag omitted for live shards.
+        assert len(data) <= 16 * 1024
+        return bytes.fromhex('28 b5 2f fd 00 20') + ((len(data) << 3) | sealed).to_bytes(3, 'little') + data
+
+    @staticmethod
+    def reference(identity='raw_payload:2', shard=1, **extra):
+        return {'kind': {'type': 'inference_request'}, 'raw_payload_id': identity, 'shard': shard, **extra}
+
+    def test_sharded_request_uses_referenced_record_in_sealed_and_flushed_frames(self):
+        request = self.request()
+        decoy = self.raw_record('raw_payload:1', b'{"model":"unrelated"}')
+        actual = self.raw_record('raw_payload:2', json.dumps(request).encode())
+        for sealed in (True, False):
+            with self.subTest(sealed=sealed):
+                shards = {1: self.zstd_frame(decoy + actual, sealed)}
+                self.assertEqual(self.verify(None, sharded=([self.reference()], shards)), EXPECTED)
+
+    def test_sharded_request_assembles_parts_in_order_across_shards(self):
+        request = self.request()
+        inputs = request.pop('input')
+        prefix = json.dumps(request)[:-1] + ', "input": ['
+        suffix = ',' + json.dumps(inputs[2:])[1:-1] + ']}'
+        fragments = self.raw_record('raw_payload:2', json.dumps([prefix, ',', suffix]).encode())
+        early = self.raw_record('raw_payload:3', json.dumps(inputs[0]).encode())
+        following = self.raw_record('raw_payload:4', json.dumps(inputs[1]).encode())
+        shards = {1: self.zstd_frame(fragments + following), 2: self.zstd_frame(early)}
+        kind = {'type': 'model_item'}
+        parts = [self.reference('raw_payload:3', shard=2, kind=kind), self.reference('raw_payload:4', kind=kind)]
+        self.assertEqual(self.verify(None, sharded=([self.reference(parts=parts)], shards)), EXPECTED)
+        parts[1]['capture'] = {'status': 'truncated', 'original_bytes': 100, 'retained_bytes': 50}
+        with self.assertRaisesRegex(Failure, 'capture is incomplete') as raised:
+            self.verify(None, sharded=([self.reference(parts=parts)], shards))
+        self.assertEqual(raised.exception.code, 'trace')
+
+    def test_sharded_request_rejects_unavailable_or_corrupt_records(self):
+        record = self.raw_record('raw_payload:2', json.dumps(self.request()).encode())
+        cases = [
+            (self.reference(shard=2), self.zstd_frame(record), 'payload is unavailable'),
+            (self.reference('raw_payload:3'), self.zstd_frame(record), 'record is unavailable'),
+            (self.reference(), self.zstd_frame(record[:-1], sealed=False), 'record is unavailable'),
+            (self.reference(), self.zstd_frame(record[:-1]), 'Incomplete record in sealed'),
+            (self.reference(), self.zstd_frame(record * 2), 'Invalid record ID'),
+            (self.reference(), b'invalid frame', 'Invalid compressed'),
+            (self.reference(shard=None, capture={'status': 'omitted', 'original_bytes': 100}),
+             self.zstd_frame(record), 'capture is incomplete'),
+        ]
+        for reference, compressed, error in cases:
+            with self.subTest(error=error), self.assertRaisesRegex(Failure, error) as raised:
+                self.verify(None, sharded=([reference], {1: compressed}))
+            self.assertEqual(raised.exception.code, 'trace')
+            self.assertEqual(raised.exception.details['recordIndex'], 0)
+
+    def test_sharded_retries_still_verify_model_tools_and_caller_context(self):
+        original = self.request()
+        first = self.raw_record('raw_payload:1', json.dumps(original).encode())
+        changed_context = self.request()
+        changed_context['input'][-3]['content'][0]['text'] = 'CHANGED_SOURCE'
+        for request, code in ((dict(original, model='wrong'), 'mismatch'),
+                              (dict(original, tools=[{'name': 'shell'}]), 'tools'),
+                              (changed_context, 'context')):
+            second = self.raw_record('raw_payload:2', json.dumps(request).encode())
+            with self.subTest(code=code), self.assertRaises(Failure) as raised:
+                references = [self.reference('raw_payload:1'), self.reference()]
+                self.verify(None, sharded=(references, {1: self.zstd_frame(first + second)}))
+            self.assertEqual(raised.exception.code, code)
+            self.assertEqual(raised.exception.details['recordIndex'], 1)
 
     def reject(self, request, lite=True, source_index=None):
         with self.assertRaises(Failure) as raised:
