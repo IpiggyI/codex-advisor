@@ -1,26 +1,20 @@
 # Independent acceptance
 
-Read this when the user asks for independent review or a delivery may be high-risk.
-Dispatch the Advisor through [operations.md](operations.md).
+Read this before independent acceptance and when an Advisor review returns.
+Spawn `ca_advisor` through [operations.md](operations.md).
 
 ## Decide whether it is required
 
-High-risk delivery and explicit independent-review requests each require independent
-acceptance after primary checks, for any primary model. Risk follows consequences,
-reversibility, and difficulty checking correctness, not step/file count or model.
-A consultation, exploration, a worker's self-review, and a delegated check run
-cannot satisfy independent acceptance.
-
-## Select the Advisor
-
-Choose the Advisor entry and its dial by the acceptance mapping in the
-[routing profile](routing-profile.md#acceptance-mapping). One Advisor entry
-answers the acceptance packet, read-only, in a fresh thread.
+High-risk delivery and explicit independent-review requests each require
+independent acceptance after primary checks. Risk follows consequences,
+reversibility, and difficulty checking correctness, not step count, file count,
+or model. Consultation, exploration, and a check run by an Explorer cannot satisfy
+it.
 
 ## Send the acceptance packet
 
-After inspecting the deliverable and completing the checks you own, capture the
-scoped state and send this packet to a fresh Advisor thread:
+After inspecting the deliverable and completing your checks, capture the scoped
+state and send this packet to a fresh `ca_advisor` thread:
 
 ~~~text
 REVIEW SCOPE
@@ -28,41 +22,48 @@ REVIEW SCOPE
 or explicit-review trigger. Identify the exact baseline and current deliverable.>
 
 ACTUAL CHANGES
-<All changed and new files, reproducible diff command or before/after contents,
-ownership boundaries, and unrelated changes to preserve. Inspect the actual
-complete diff, including untracked files, before judging readiness.>
+<All changed and new files, a reproducible diff command or before/after contents,
+and unrelated changes to preserve. Inspect the actual complete diff, including
+untracked files, before judging readiness.>
 
 PRIMARY VERIFICATION
-<Checks the primary owns for this acceptance: executor, scope, command, exit
-status, relevant output, evidence location, and unverified items. Separate worker
-claims from results the primary organized and confirmed.>
+<Checks you own for this acceptance: executor, scope, command, exit status,
+relevant output, evidence location, and unverified items.>
 
-SETTINGS AND PERMISSIONS
-<Selected Advisor entry and, where the entry leaves it open, the explicit effort;
-the acceptance-mapping case that selected it; requested isolation, and scoped
-state captured before review.>
-Remain read-only. Do not write, format, implement, or delegate implementation.
-Use checks that preserve scoped state; disclose unavailable checks.
-
-RETURN
-READINESS: <ready, changes required, or unverified, with reason>
-FINDINGS: <severity, exact source references, evidence, and impact>
-VERIFICATION: <checks inspected or run, commands, status, and relevant output>
-GAPS: <missing evidence, unchecked conditions, and residual risks>
+PERMISSIONS
+<Requested isolation and the scoped state captured before review.>
 ~~~
+
+## Grade the findings
+
+Each finding carries `file:line`, its trigger path, the consequence for a real
+user, whether its precondition is common, and one label. The label is a claim;
+your grade decides. Before fixing anything, write one sentence per finding: what a
+real user meets and how often. Then grade it:
+
+- `rare`: it needs a rare configuration, an extreme concurrent timing, an
+  environment broken mid-run, or an unsupported platform. List it; do not fix it.
+- `blocking`: a real user meets it under a common precondition. These five are
+  `blocking` however rare: authorization or authentication bypass; leaking
+  credentials or another user's data; unrecoverable data loss or corruption;
+  billing errors; unapproved irreversible external writes.
+- `suggestion`: a structure or quality remark. Fix it when the cost is worth it;
+  it triggers no further review.
+
+## Rework in bounded rounds
+
+Only `blocking` findings return to rework, and each rework round gets a new
+`ca_advisor` thread. One change gets at most two rounds; a `blocking` finding left
+after the second round goes to the user. When the same spot is `blocking` in two
+consecutive rounds, stop patching it and choose one: delete or revert it, simplify
+it in one pass, or ask the user. Ask the user before the first two when they would
+change behavior the user approved.
 
 ## Check the review
 
-Validate the Advisor's routing, fresh invocation, and tool activity. Check its
-complete-diff inspection, its cited findings, and the scoped before/after state.
-
-## Correct and review again
-
-Resolve material findings, then inspect and reverify the corrections. Ordinary mode
-allows primary corrections; Architect mode delegates them. Obtain a fresh review of
-the revised deliverable in a new thread, even when entry and effort are unchanged.
-
-Missing required review, unavailable required execution, unsupported settings,
-absent or conflicting evidence, a low-confidence verdict, or unresolved material
-findings leave the affected acceptance explicitly pending and go to the user.
-Report the gap without silent substitution; independent unaffected work can continue.
+Check the Advisor's dispatch evidence and fresh thread, its complete-diff
+inspection, its cited findings, and the scoped state before and after. Missing
+required review, unavailable required execution, absent or conflicting evidence,
+or a low-confidence verdict leaves the affected acceptance pending. Give the user
+a current-state handoff: objective, binding decisions, actual changes, checks,
+failure evidence, and remaining work. Independent unaffected work can continue.

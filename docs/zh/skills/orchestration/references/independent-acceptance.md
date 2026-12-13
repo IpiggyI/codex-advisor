@@ -1,54 +1,41 @@
 # Independent acceptance
 
-用户要求独立评审，或交付可能是高风险时，阅读本文件。通过 [operations.md](operations.md) 派发 Advisor。
+independent acceptance 之前，以及 Advisor 审查返回时读本文。通过 [operations.md](operations.md) 派发 `ca_advisor`。
 
 ## 判断是否需要
 
-高风险交付和明确的独立评审请求，都要求在 primary checks 之后做 independent acceptance，对任一 primary 模型都成立。风险跟随后果、可逆性和检查正确性的难度，而不是步数、文件数或模型。咨询、探索、worker 自评和委派的检查执行，都不能满足 independent acceptance。
+高风险交付和明确的独立审查请求，都要求在 primary 检查之后做 independent acceptance。风险取决于后果、可逆性和核实正确性的难度，而不是步骤数、文件数或模型。咨询、探索和由 Explorer 运行的检查都不能满足它。
 
-## 选择 Advisor
+## 发送验收包
 
-按 [routing profile](routing-profile.md#验收映射) 中的验收映射，选择 Advisor 入口及其 dial。一个 Advisor 入口在新线程中只读回答验收数据包。
-
-## 发送验收数据包
-
-检查交付物并完成你负责的检查之后，捕获范围内状态，并把以下数据包发给全新的 Advisor 线程：
+检查完交付物并完成你的检查后，记录作用范围内的状态，把下面的包发给一个新的 `ca_advisor` 线程：
 
 ~~~text
 REVIEW SCOPE
-<Absolute workspace, binding task contract, acceptance conditions, and high-risk
-or explicit-review trigger. Identify the exact baseline and current deliverable.>
+<工作区绝对路径、约束性的任务契约、验收条件，以及高风险或明确审查的触发原因。指明确切的基线和当前交付物。>
 
 ACTUAL CHANGES
-<All changed and new files, reproducible diff command or before/after contents,
-ownership boundaries, and unrelated changes to preserve. Inspect the actual
-complete diff, including untracked files, before judging readiness.>
+<全部改动与新增的文件、可复现的差异命令或前后内容，以及要保留的无关改动。判断就绪之前，检查实际的完整差异，包括未跟踪的文件。>
 
 PRIMARY VERIFICATION
-<Checks the primary owns for this acceptance: executor, scope, command, exit
-status, relevant output, evidence location, and unverified items. Separate worker
-claims from results the primary organized and confirmed.>
+<你为本次验收拥有的检查：执行者、范围、命令、退出状态、相关输出、证据位置和未验证项。>
 
-SETTINGS AND PERMISSIONS
-<Selected Advisor entry and, where the entry leaves it open, the explicit effort;
-the acceptance-mapping case that selected it; requested isolation, and scoped
-state captured before review.>
-Remain read-only. Do not write, format, implement, or delegate implementation.
-Use checks that preserve scoped state; disclose unavailable checks.
-
-RETURN
-READINESS: <ready, changes required, or unverified, with reason>
-FINDINGS: <severity, exact source references, evidence, and impact>
-VERIFICATION: <checks inspected or run, commands, status, and relevant output>
-GAPS: <missing evidence, unchecked conditions, and residual risks>
+PERMISSIONS
+<要求的隔离方式，以及审查前记录的作用范围内的状态。>
 ~~~
 
-## 检查评审
+## 给发现定级
 
-核验 Advisor 的路由、全新调用和工具活动。检查它对完整 diff 的查看、它引用的发现，以及范围内的前后状态。
+每条发现都带 `file:line`、触发路径、对真实用户的后果、触发前提是否常见，以及一个标签。标签只是主张；以你的定级为准。修任何发现之前，为每条发现写一句话：真实用户会遇到什么、多常见。然后定级：
 
-## 修正并重新评审
+- `rare`：需要罕见配置、极端并发时序、中途被破坏的环境或不支持的平台才会触发。列出，不修。
+- `blocking`：真实用户在常见前提下会遇到。下面五类无论多罕见都是 `blocking`：越权或认证绕过；泄漏凭据或其他用户的数据；不可恢复的数据丢失或损坏；计费错误；未经批准的不可逆外部写入。
+- `suggestion`：结构或质量方面的意见。值得付出代价时再修；它不引起再次审查。
 
-处理实质性发现，然后检查并再核验修正。普通模式允许 primary 修正；Architect mode 把修正委派出去。即使入口和 effort 未变，也要在新线程中对修订后的交付物取得一次新的评审。
+## 有界的返工轮次
 
-缺失必要评审、必要执行不可用、设置不受支持、证据缺失或冲突、低置信度裁定，或未解决的实质性发现，都会使受影响的验收明确保持待定并交给用户。报告缺口，不要静默替换；不受影响的独立工作可以继续。
+只有 `blocking` 发现进入返工，每轮返工都用新的 `ca_advisor` 线程审查。同一改动最多两轮；第二轮之后仍有 `blocking` 发现时交给用户。同一处连续两轮都是 `blocking` 时，停止打补丁，三选一：删除或回退、一次性简化、询问用户。前两项会改变用户批准过的行为时，先问用户。
+
+## 检查审查本身
+
+检查 Advisor 的派发证据与新线程、它对完整差异的检查、它引用的发现，以及作用范围内的前后状态。缺少必需的审查、必需的执行不可用、证据缺失或冲突、低置信度的结论，都会让受影响的验收保持待定。给用户一份当前状态交接：目标、约束性决定、实际改动、检查、失败证据和剩余工作。不受影响的独立工作可以继续。
