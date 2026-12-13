@@ -1,0 +1,9 @@
+FAIL  skills/orchestration/SKILL.md: 3886 characters exceeds cap 3600
+PASS  skills/orchestration/references/consult-posture.md: 1677 characters (cap 1700)
+FAIL  skills/orchestration/references/independent-acceptance.md: 3166 characters exceeds cap 2700
+FAIL  skills/orchestration/references/operations.md: 2620 characters exceeds cap 2400
+PASS  skills/orchestration/references/routing-profile.md: 543 characters (cap 600)
+PASS  agents/ca-advisor.toml: 1397 characters (cap 1400)
+PASS  agents/ca-explorer.toml: 651 characters (cap 700)
+FAIL  total: 13940 characters exceeds cap 12900
+4/8 passed, 4 failed

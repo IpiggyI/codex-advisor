@@ -167,3 +167,46 @@ Windows 主目录用 ChatGPT 登录，上次令牌刷新在 2026-12-05，接近�
 - 结论：ACCEPT，没有发现。它没有重跑测试，以记录的证据为准；它指出实机证据只覆盖 WSL 的 `codex exec`。
 - 结论里的「第二轮」一词来自 dispatch.mjs 自动收集的 `review.diff`。那份差异取的是 HEAD 与工作区之差，只含本任务以外的未跟踪文件，其中有别的审查记录。车道按验收包里的提交命令审查了正确的改动。这是第一轮。
 - 没有发现，所以没有需要定级或返工的项。
+
+## 06 字符上限与散文裁剪
+
+2026-12-13，由主代理记录。
+
+### 上限的定法
+
+`tests/test_context_budget.py` 在功能删除（02 至 05）完成之后、裁剪之前写入上限。测试覆盖每份随包 Markdown 与每个入口模板的 `developer_instructions`，以及两者的总和。未登记上限的随包 Markdown 或入口模板、已登记但缺失的文件，都报 FAIL。中文副本不随包，不在覆盖范围内。上限按裁剪计划定：每个文件的上限等于计划裁掉复述之后的大小加少量余量；不打算裁剪的 `consult-posture.md`（钩子原样注入的标准文本）和两个入口说明，上限略高于实测值。
+
+定值时的实测（输出见 [`evidence/context-budget-before-trim-2026-12-13.txt`](evidence/context-budget-before-trim-2026-12-13.txt)）：
+
+| 文件 | 定值时字符数 | 上限 | 裁剪后字符数 |
+|---|---:|---:|---:|
+| `skills/orchestration/SKILL.md` | 3,886 | 3,600 | 3,526 |
+| `references/consult-posture.md` | 1,677 | 1,700 | 1,677 |
+| `references/independent-acceptance.md` | 3,166 | 2,700 | 2,531 |
+| `references/operations.md` | 2,620 | 2,400 | 2,351 |
+| `references/routing-profile.md` | 543 | 600 | 543 |
+| `agents/ca-advisor.toml` 的 `developer_instructions` | 1,397 | 1,400 | 1,397 |
+| `agents/ca-explorer.toml` 的 `developer_instructions` | 651 | 700 | 651 |
+| 合计 | 13,940 | 12,900 | 12,676 |
+
+定值时 4 项失败，裁剪后 8/8 通过（[`evidence/context-budget-after-trim-2026-12-13.txt`](evidence/context-budget-after-trim-2026-12-13.txt)）。上限没有改动。
+
+### 失败演示
+
+裁剪后给 `routing-profile.md` 临时追加 82 个字符，测试报 `FAIL  skills/orchestration/references/routing-profile.md: 625 characters exceeds cap 600`，`7/8 passed, 1 failed`，退出码 1，输出见 [`evidence/context-budget-overflow-2026-12-13.txt`](evidence/context-budget-overflow-2026-12-13.txt)。恢复后文件与提交一致。另外两条路径也核对过：新增一份未登记的 `references/unregistered-probe.md` 时报 `no registered cap`；临时移走 `routing-profile.md` 时报 `file is missing`。两份临时改动都已撤回。
+
+### 裁剪内容
+
+- 只复述钩子检查的句子：`operations.md` 删去「向 `ca_` 线程续发会被拒绝」与「更低的强度会被拒绝」；派发核对一段只留「每次派发有一行 `PostToolUse` 输出，没有时运行检查器」与检查器命令。
+- 一条规则只留一处：
+  - 「何时需要独立验收」的风险判断从验收参考移到 `SKILL.md`，因为决定发生在读验收参考之前；验收参考删去「判断是否需要」一节。
+  - `SKILL.md` 的咨询一节删去与 `process_consultation` 工具描述重复的部分（不接受参数、返回值、失败时的报告方式），以及与姿态块重复的「咨询不授予授权」。
+  - 发现的格式（`file:line`、触发路径等）只留在 `ca_advisor` 模板；验收参考只写「每条发现带一个标签，标签只是主张」。验收包里「检查完整差异」一句与模板重复，删去。
+  - `SKILL.md` 与 `operations.md` 删去「advisor 以你的模型与强度运行」的复述，这一条只留在路由配置。
+  - 两份参考开头的「何时读本文」与 `SKILL.md` 的按事件读取清单重复，删去。
+- 保留的判断：委派与验收的判断、并行容量、权限观察，以及三个标签的定义。标签定义在模板和验收参考里各有一份：前者供 advisor 打标签，后者供主代理定级，两处的读者不同。
+- 中文副本同步了同样的裁剪。
+
+### 检查
+
+`sh tests/verify.sh` 退出码 0；`test_context_budget.py` 8/8、`test_shipped_wording.py` 31/31、`test_zh_mirror.py` 9/9、`test_version_manual.py`、两个咨询语料测试通过；`git diff --check` 无输出。

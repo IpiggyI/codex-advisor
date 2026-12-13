@@ -1,15 +1,6 @@
 # Independent acceptance
 
-Read this before independent acceptance and when an Advisor review returns.
 Spawn `ca_advisor` through [operations.md](operations.md).
-
-## Decide whether it is required
-
-High-risk delivery and explicit independent-review requests each require
-independent acceptance after primary checks. Risk follows consequences,
-reversibility, and difficulty checking correctness, not step count, file count,
-or model. Consultation, exploration, and a check run by an Explorer cannot satisfy
-it.
 
 ## Send the acceptance packet
 
@@ -23,8 +14,7 @@ or explicit-review trigger. Identify the exact baseline and current deliverable.
 
 ACTUAL CHANGES
 <All changed and new files, a reproducible diff command or before/after contents,
-and unrelated changes to preserve. Inspect the actual complete diff, including
-untracked files, before judging readiness.>
+and unrelated changes to preserve.>
 
 PRIMARY VERIFICATION
 <Checks you own for this acceptance: executor, scope, command, exit status,
@@ -36,10 +26,9 @@ PERMISSIONS
 
 ## Grade the findings
 
-Each finding carries `file:line`, its trigger path, the consequence for a real
-user, whether its precondition is common, and one label. The label is a claim;
-your grade decides. Before fixing anything, write one sentence per finding: what a
-real user meets and how often. Then grade it:
+Each finding carries one label. The label is a claim; your grade decides. Before
+fixing anything, write one sentence per finding: what a real user meets and how
+often. Then grade it:
 
 - `rare`: it needs a rare configuration, an extreme concurrent timing, an
   environment broken mid-run, or an unsupported platform. List it; do not fix it.
@@ -61,8 +50,7 @@ change behavior the user approved.
 
 ## Check the review
 
-Check the Advisor's dispatch evidence and fresh thread, its complete-diff
-inspection, its cited findings, and the scoped state before and after. Missing
+Check the Advisor's dispatch line, its complete-diff inspection, its cited findings, and the scoped state before and after. Missing
 required review, unavailable required execution, absent or conflicting evidence,
 or a low-confidence verdict leaves the affected acceptance pending. Give the user
 a current-state handoff: objective, binding decisions, actual changes, checks,

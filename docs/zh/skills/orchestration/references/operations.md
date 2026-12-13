@@ -1,6 +1,6 @@
 # 原生操作
 
-派发 `ca_explorer` 或 `ca_advisor` 之前读本文。从已安装的技能解析脚本：
+从已安装的技能解析脚本：
 
 ~~~sh
 skill_dir=<directory-containing-SKILL.md>
@@ -23,13 +23,13 @@ message: <Explorer 请求包>
 ~~~
 
 - `ca_explorer` 每次派发都传 `reasoning_effort`，取值来自 [routing profile](routing-profile.md) 里它的拨盘。
-- `ca_advisor` 不传 `model`；它以你的模型与强度运行。只在调高强度时传 `reasoning_effort`；更低的强度会被拒绝。
-- 每次调用都开新线程，并有自己的 `task_name`。向已有的 `ca_` 线程续发会被拒绝；请重新派发。
+- `ca_advisor` 不传 `model`。只在调高强度时传 `reasoning_effort`。
+- 每次调用都开新线程，并有自己的 `task_name`。
 - 已安装的入口只由 companion installer 写入。不要为改变拨盘而编辑入口文件或 primary 设置。
 
 ## 检查派发证据
 
-`PostToolUse` 钩子给每次 `ca_` 派发加一行：确认行，或写明期望值与实际值的待定消息。没有这一行说明钩子没有运行，例如它在 `/hooks` 里未受信任；这时运行检查器：
+每次 `ca_` 派发都有一行 `PostToolUse` 输出。没有这一行，说明钩子没有运行，例如它在 `/hooks` 里未受信任；这时运行检查器：
 
 ~~~sh
 sh "$runtime_inspector" --agent ca_explorer --effort <派发时的强度> <native-thread-id>

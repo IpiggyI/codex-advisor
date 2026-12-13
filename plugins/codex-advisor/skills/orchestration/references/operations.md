@@ -1,7 +1,6 @@
 # Native operations
 
-Read this before spawning `ca_explorer` or `ca_advisor`. Resolve the scripts from
-the installed skill:
+Resolve the scripts from the installed skill:
 
 ~~~sh
 skill_dir=<directory-containing-SKILL.md>
@@ -28,18 +27,16 @@ message: <Explorer packet>
 
 - `ca_explorer` takes `reasoning_effort` on every spawn, from its dial in the
   [routing profile](routing-profile.md).
-- `ca_advisor` takes no `model`; it runs your model and effort. Pass
-  `reasoning_effort` only to raise the effort; a lower one is refused.
-- Every call opens a fresh thread with its own `task_name`. Continuing an
-  existing `ca_` thread is refused; spawn a new one.
+- `ca_advisor` takes no `model`. Pass `reasoning_effort` only to raise the
+  effort.
+- Every call opens a fresh thread with its own `task_name`.
 - Installed entries are written only by the companion installer. Do not edit
   entry files or primary settings to change a dial.
 
 ## Check the dispatch evidence
 
-The `PostToolUse` hook adds one line to each `ca_` spawn: a confirmation, or a
-pending message that names expected and actual values. No line means the hook did
-not run, for example because it is untrusted in `/hooks`; then run the inspector:
+Each `ca_` spawn gets one `PostToolUse` line. Without it, the hook did not run,
+for example because it is untrusted in `/hooks`; then run the inspector:
 
 ~~~sh
 sh "$runtime_inspector" --agent ca_explorer --effort <dispatched-effort> <native-thread-id>

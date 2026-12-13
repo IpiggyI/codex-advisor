@@ -521,8 +521,14 @@ so it replaces the focused runs instead of following them:
 ~~~sh
 sh tests/verify.sh
 python3 tests/test_shipped_wording.py
+python3 tests/test_context_budget.py
 git diff --check
 ~~~
+
+`tests/test_context_budget.py` caps each shipped Markdown file, each entry's
+`developer_instructions`, and their total. A new shipped Markdown file or entry
+needs a registered cap there, and a cap is never raised to fit a measured size
+([ADR 0013](../adr/0013-explorer-and-advisor-only.md)).
 
 The public scripts check safe installation, role allocations, bounded diagnostics,
 and evidence consistency. Shell syntax and JSON/TOML parsing are the applicable

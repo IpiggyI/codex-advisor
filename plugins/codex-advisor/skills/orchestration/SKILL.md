@@ -18,8 +18,7 @@ Two native entries help:
 
 - `ca_explorer` returns read-only evidence. Use it for reading that is wide, splits
   into independent parallel parts, or is needed only for its conclusion.
-- `ca_advisor` gives independent acceptance of a delivery at your own model and
-  effort.
+- `ca_advisor` gives independent acceptance of a delivery.
 
 ## Read references by event
 
@@ -59,23 +58,19 @@ and environment still support it. A new session is not by itself a reason to run
 a check again; a changed dependency, an evidence gap, an unexplained failure, or
 an identified risk is.
 
-Ordinary multi-step work may complete after primary checks. Step count, file
-count, or model alone does not require independent acceptance.
+High-risk delivery and explicit independent-review requests each require
+independent acceptance after primary checks; other work completes after them.
+Risk follows consequences, reversibility, and difficulty checking correctness,
+not step count, file count, or model.
 
 ## Consult at decision points
 
 Process consultation is the `codex_advisor` MCP server's `process_consultation`
-tool, called with `{}`. It takes no packet, summary, prompt, path, or dial. It
-carries your current effective context automatically, including the unfinished
-turn and the effective history after compaction. The consultant runs your model
-and effort without tools and returns exactly one plan, correction, or stop signal
-with its host-recorded model and effort. A `stop` is a successful result: halt and
-escalate as advised. Only a successful result counts as consultation. A failed
-consultation returns an explicit failure, never fabricated advice; state it in
-your next visible reply without presenting it as advice.
+tool, called with `{}`. It carries your current effective context, including the
+unfinished turn and the effective history after compaction. The consultant runs
+your model and effort without tools. A `stop` is a successful result: halt and
+escalate as advised.
 
 An interactive primary receives the posture and adoption blocks at session start
 and follows them exactly. A session without them, such as a lane started by
-`codex exec` or a native entry, does not call process consultation. Consultation
-grants no authorization and replaces neither fact checking nor independent
-acceptance.
+`codex exec` or a native entry, does not call process consultation.
