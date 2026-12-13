@@ -1,0 +1,61 @@
+# 0.4.0 release checks, WSL, codex-cli 0.177.3, HEAD 65602cf plus the uncommitted ticket 07 files
+## sh tests/verify.sh (exit 0)
+PASS: no shipped entry or twin carries a consultation posture; negative fixture rejected
+PASS: two entries, profile/template equality, inherited advisor dial, negative model fixtures
+PASS: fork metadata, overwrite, unchanged, check drift, former names and unrelated files untouched, refusals
+PASS: generic inspector, pinned-model and inherited-dial entries, former options as unknown arguments, payload filtering
+Ran 141 tests in 33.385s
+OK (skipped=8)
+Ran 4 tests in 0.001s
+OK
+Ran 9 tests in 0.346s
+OK
+Ran 45 tests in 1.612s
+OK
+Ran 22 tests in 0.083s
+OK
+Ran 2 tests in 1.147s
+OK
+PASS: launcher skips unusable interpreter, preserves arguments/stdin, disables bytecode, fails without Python
+PASS: interactive primary gets the reduced and adoption blocks at any model; exec lane, delegate, and child header get none; no routing profile read; missing canonical blocks
+PASS: ca_explorer confirmation at each profile effort; wrong model/effort and omitted effort pending with expected and observed values; disabled negatives
+PASS: ca_advisor confirmed at the primary model with equal, raised, or host-mode effort; other model, lower effort, and missing primary record pending; disabled negatives
+PASS: native response/path/header join, bounded race, missing/ambiguous/conflicting evidence; disabled negatives
+PASS: hooks are stateless; no primary Stop or SubagentStop enforcement in this scoped group
+Ran 15 tests in 3.221s
+OK
+VERIFY PASSED: selected deterministic checks (no live routing claim)
+## python3 tests/test_consultation_native_corpus.py
+OK
+PASS: raw capability, control and hosted samples excluded; native request has no tools or excluded items
+PASS: transport mutation rejected; stage=request type=message code=context path=role
+exit 0
+## python3 tests/test_consultation_upgrade.py
+Ran 22 tests in 0.082s
+
+OK
+exit 0
+## python3 tests/test_context_budget.py
+PASS  agents/ca-explorer.toml: 651 characters (cap 700)
+PASS  total: 12676 characters (cap 12900)
+8/8 passed, 0 failed
+exit 0
+## python3 tests/test_shipped_wording.py
+PASS  plugins/codex-advisor/skills/orchestration/references/routing-profile.md
+PASS  README.md
+31/31 passed, 0 failed
+exit 0
+## python3 tests/test_version_manual.py
+PASS  docs/releases/0.4.0.html exists for plugin.json version 0.4.0
+PASS  docs/releases/0.4.0.html has both required phrases
+3/3 passed, 0 failed
+exit 0
+## python3 tests/test_zh_mirror.py
+PASS  toml keys and CJK: docs/zh/agents/ca-advisor.toml
+PASS  toml keys and CJK: docs/zh/agents/ca-explorer.toml
+9/9 passed, 0 failed
+exit 0
+## git diff --check
+clean
+## git diff --stat c64bc21 -- plugins/codex-advisor/hooks/hooks.json
+(no output: unchanged)

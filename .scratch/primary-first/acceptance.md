@@ -210,3 +210,29 @@ Windows 主目录用 ChatGPT 登录，上次令牌刷新在 2026-12-05，接近�
 ### 检查
 
 `sh tests/verify.sh` 退出码 0；`test_context_budget.py` 8/8、`test_shipped_wording.py` 31/31、`test_zh_mirror.py` 9/9、`test_version_manual.py`、两个咨询语料测试通过；`git diff --check` 无输出。
+
+## 07 发布 0.4.0
+
+2026-12-13，由主代理记录。本节先记录本地部分；推送与两侧更新在椰椰授权后补记。
+
+### 本地改动
+
+- `plugins/codex-advisor/.codex-plugin/plugin.json`：版本 `0.4.0`；描述、关键词、短描述、长描述与默认提示改为两个入口、结构化路由检查、派发核对、只服务交互主会话的过程咨询和分级独立验收，不再提十七个入口、档位、worker 与 Architect 模式。
+- `README.md`：按两个入口重写，新增「Use」「Route gate and dispatch check」「Independent acceptance」「Process consultation and posture」四节；「Check and update」写明安装器不删除文件，并给出两侧清理旧入口文件的命令。清理列表等于仓库历史中 `plugins/codex-advisor/agents/` 下出现过、当前不再发布的全部模板名：`c64bc21`（0.3.13）的十七个，加更早版本的二十三个（0.3.0 的四个 `ca-*` 旧名、0.2.x 的十一个 `ca-*-light/standard/senior`、0.1.x 的八个 `codex-advisor-*`）。两侧真实目录（只列文件名）都只有 0.3.13 的十七个文件。
+- `docs/releases/0.4.0.html`：沿用 `0.3.13.html` 的样式表、侧栏、首屏与主题脚本，首屏结构图改为两栏。本版说明八章（安装与更新、使用方式、两个入口、路由检查与派发核对、独立验收、过程咨询、中文镜像与检查、本版边界），相对上一版一章写明破坏性变更（旧入口名、`Route:` 行、Architect 模式）。说明书里的行为陈述逐条对照了当前代码与随包文档：钩子等待 `WAIT_SECONDS = 2`、咨询时限 180/300 秒、失败上限 `FAILURE_LIMIT = 3`、`route()` 拒绝带入口身份或子线程来源的调用者而放行 `exec` 来源、`catalog` 与 `pairing` 失败码。合计字符数 76,294 是 `c64bc21` 的随包 Markdown 全文加入口 `developer_instructions`，与 `test_context_budget.py` 的口径相同。
+- 插件维护规程在 05 与 06 中已经改完；本票扫描 `docs/agents/plugin-maintenance.md`，没有残留的十七个入口、档位、段位或 Architect 模式描述。第 138 行指向 ADR-0006 的链接是历史决定的文件名，保留。
+
+### 检查
+
+输出见 [`evidence/release-0.4.0-checks-2026-12-13.txt`](evidence/release-0.4.0-checks-2026-12-13.txt)。
+
+- `sh tests/verify.sh` 退出码 0，包含 `verify-hooks.py`、`verify-routing.py` 与咨询组。
+- `test_consultation_native_corpus.py`、`test_consultation_upgrade.py`、`test_context_budget.py`（8/8，合计 12,676）、`test_shipped_wording.py`（31/31，含 `README.md`）、`test_version_manual.py`（3/3）、`test_zh_mirror.py`（9/9）都以退出码 0 结束；`git diff --check` 无输出。
+- 说明书用 HTML 解析检查过标签配对、重复 `id` 与页内锚点，没有问题；用无头 Chromium 在 1400 与 420 像素宽度下渲染首屏，结构图两栏、事实栏与侧栏显示正常。
+- `git diff --stat c64bc21 -- plugins/codex-advisor/hooks/hooks.json` 无输出：钩子定义自 0.3.13 起没有变化。新版本装在新的缓存目录，信任能否沿用没有记录证明（`.scratch/release-0.3.10/acceptance.md` 记为未验证），而规格把 WSL 钩子不运行列为推断风险，所以安装后仍请椰椰在两侧新会话里查看 `/hooks`；查看之前，钩子运行记为未验证。
+
+### 待椰椰授权
+
+- `tests/verify-routing-host.py --allow-hook-trust-bypass` 在最终状态上重跑：05 的运行在 `5eb175d` 上通过，之后的提交没有改动钩子脚本与模板，只改了随包散文、README、清单与说明书；重跑需要当次授权。
+- 推送到 `origin`；推送后两侧升级市场、重装插件、运行配套安装器与 `--check`；可选地删除两侧的旧入口文件。
+- 两侧全局 `~/.codex/AGENTS.md` 平台适配段第 128 至 131 行以 Architect 模式、worker 与升级为触发条件，需要改写。

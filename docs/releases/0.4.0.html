@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Codex Advisor 0.4.0 说明书</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f3ec; --panel: #fdfdf8; --sunk: #eaece3;
+      --text: #203b32; --text-2: #59675e; --text-3: #69756b;
+      --line: #ced5c8; --line-soft: #e0e4d9;
+      --accent: #2d644e; --accent-soft: #e4eddc;
+      --add: #326343; --cut: #a04432;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #14231e; --panel: #1c2d25; --sunk: #26392e;
+      --text: #eef1e4; --text-2: #c0cbbd; --text-3: #a8b8a6;
+      --line: #49604d; --line-soft: #344a3a;
+      --accent: #c0d795; --accent-soft: #344832;
+      --add: #b4d797; --cut: #f0b09a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #14231e; --panel: #1c2d25; --sunk: #26392e;
+        --text: #eef1e4; --text-2: #c0cbbd; --text-3: #a8b8a6;
+        --line: #49604d; --line-soft: #344a3a;
+        --accent: #c0d795; --accent-soft: #344832;
+        --add: #b4d797; --cut: #f0b09a;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 28px; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.85 var(--sans); }
+    a { color: var(--accent); text-underline-offset: 4px; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 5px; }
+    .skip { position: fixed; left: 16px; top: -100px; padding: 10px 20px; background: var(--panel); z-index: 30; }
+    .skip:focus { top: 16px; }
+    .rail {
+      position: fixed; inset: 0 auto 0 0; width: 238px; padding: 38px 22px 24px;
+      display: flex; flex-direction: column; gap: 40px; overflow-y: auto;
+      background: #203c32; color: #f0f2dc; z-index: 10;
+    }
+    .brand { display: block; color: inherit; text-decoration: none; }
+    .brand-mark { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 20px; border: 1px solid #91aa80; border-radius: 12px; color: #d4e8a9; }
+    .brand-mark svg { width: 26px; height: 26px; }
+    .brand .name { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.3px; }
+    .brand .ver { margin: 8px 0 0; font: 12px/1.5 var(--mono); color: #c3d2b7; }
+    .rail nav { flex: 1; }
+    .rail-group { margin: 0 12px 10px; color: #b7c7ad; font-size: 11px; letter-spacing: 2px; }
+    .rail ol { list-style: none; margin: 0 0 28px; padding: 0; }
+    .rail li { margin: 4px 0; }
+    .rail ol a { display: flex; gap: 13px; padding: 9px 12px; color: #d2dcc9; text-decoration: none; font-size: 13px; border-radius: 6px; }
+    .rail .n { color: #b0c09f; font: 11px/24px var(--mono); }
+    .rail ol a:hover { background: #2b4a3d; color: #fff; }
+    .rail ol a.on { background: #d8e8b2; color: #203c32; }
+    .rail ol a.on .n { color: #456238; }
+    .rail-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid #49624e; color: #b7c7ad; font: 11px var(--mono); }
+    #theme { padding: 8px 12px; border: 1px solid #688160; border-radius: 6px; color: #e2ebd6; background: transparent; font: 12px var(--sans); cursor: pointer; }
+    #theme:hover { background: #345342; }
+    .rail :focus-visible { outline-color: #d8e8b2; }
+    main { margin-left: 238px; padding: 0 56px 48px; min-width: 0; }
+    .wrap { max-width: 1176px; margin: auto; }
+    .hero { padding: 34px 0 0; }
+    .hero-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 23px; border-bottom: 1px solid var(--line); }
+    .eyebrow { margin: 0; color: var(--text-2); font-size: 12px; letter-spacing: 1px; }
+    .edition { font: 11px var(--mono); color: var(--text-3); }
+    .hero-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 44px; align-items: center; padding: 64px 0 44px; }
+    .release-label { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 22px; font-size: 12px; color: var(--accent); }
+    .release-label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    h1 { margin: 0 0 22px; font-size: clamp(32px, 3.2vw, 52px); line-height: 1.35; letter-spacing: -1.7px; font-weight: 650; }
+    h1 em { color: var(--accent); font-style: normal; }
+    .hero .sub { font-size: 16px; font-weight: 550; margin-bottom: 12px; }
+    .hero .lede { color: var(--text-2); font-size: 14px; line-height: 1.95; max-width: 38em; }
+    .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
+    .hero-actions a { display: inline-flex; align-items: center; gap: 24px; padding: 11px 19px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; font-size: 13px; }
+    .hero-actions .primary { background: var(--text); color: var(--panel); border-color: var(--text); }
+    .hero-actions a:hover { box-shadow: 0 3px 12px #14231e18; transform: translateY(-1px); }
+    .map { margin: 0; padding: 26px 22px 20px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 16px; }
+    .map-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; font-size: 12px; color: var(--text-2); }
+    .map-head span:last-child { font: 11px var(--mono); }
+    .map-root { padding: 17px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; text-align: center; }
+    .map-root strong { display: block; font-size: 18px; }
+    .map-root span { font-size: 11px; color: var(--text-2); }
+    .map-connector { display: block; height: 38px; width: 100%; color: var(--accent); }
+    .map-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .map-role { padding: 17px 5px 14px; text-align: center; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .map-role svg { width: 25px; height: 25px; display: block; margin: 0 auto 10px; color: var(--accent); }
+    .map-role strong { display: block; font-size: 13px; }
+    .map-role span { display: block; color: var(--text-2); font-size: 10px; margin-top: 3px; }
+    .map figcaption { margin-top: 19px; color: var(--text-2); text-align: center; font-size: 11px; }
+    .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 23px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .facts div { padding: 0 22px; border-left: 1px solid var(--line); min-width: 0; }
+    .facts div:first-child { padding-left: 0; border: 0; }
+    .facts dt { color: var(--text-3); font-size: 11px; margin-bottom: 5px; }
+    .facts dd { margin: 0; font: 13px/1.8 var(--mono); overflow-wrap: anywhere; }
+    .contents-heading { display: flex; justify-content: space-between; align-items: center; margin: 42px 0 20px; color: var(--text-2); }
+    .contents-heading span:first-child { font-size: 12px; letter-spacing: 2px; }
+    .contents-heading span:last-child { font-size: 11px; }
+    section { padding: 36px 40px 28px; margin-bottom: 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); scroll-margin-top: 28px; }
+    .kicker { display: block; margin-bottom: 10px; color: var(--accent); font-size: 11px; letter-spacing: 2px; }
+    h2 { font-size: 25px; font-weight: 650; line-height: 1.5; margin: 0 0 26px; letter-spacing: -.5px; }
+    h3 { margin: 28px 0 12px; font-size: 16px; font-weight: 650; }
+    p { margin: 0 0 16px; }
+    section > p { max-width: 65em; }
+    .quiet { font-size: 13px; color: var(--text-2); padding: 14px 18px; border-left: 2px solid var(--line); background: var(--bg); }
+    ul, ol { padding-left: 1.5em; margin: 0 0 18px; }
+    li { margin: 9px 0; }
+    li::marker { color: var(--accent); }
+    code {
+      font: .88em/1.65 var(--mono); overflow-wrap: anywhere;
+      color: var(--accent); background: color-mix(in srgb, var(--sunk) 60%, var(--panel));
+      padding: 2px 6px; border-radius: 4px;
+      box-decoration-break: clone; -webkit-box-decoration-break: clone;
+    }
+    pre {
+      margin: 22px 0; padding: 22px 26px;
+      border: 1px solid var(--line-soft); border-left: 3px solid var(--line);
+      border-radius: 0 8px 8px 0;
+      background: color-mix(in srgb, var(--bg) 72%, var(--panel)); color: var(--text);
+      font: 13px/1.95 var(--mono); font-variant-ligatures: none;
+      white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+    }
+    pre::selection, pre *::selection { color: var(--text); background: var(--accent-soft); }
+    pre code { padding: 0; background: none; color: inherit; font: inherit; }
+    li > pre { margin: 12px 0; }
+    .scroller { overflow-x: auto; margin: 22px 0; border: 1px solid var(--line); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; line-height: 1.7; }
+    th, td { padding: 15px 17px; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+    thead th { background: var(--sunk); font-size: 11px; color: var(--text-2); font-weight: 600; white-space: nowrap; }
+    tbody th { font-weight: 600; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg); }
+    td code, th code { background: none; padding: 0; }
+    .matrix { min-width: 730px; }
+    .matrix td { border-left: 1px solid var(--line-soft); }
+    .fill code { display: block; font-size: 11px; font-weight: 600; }
+    .fill .dial { display: block; margin-top: 5px; color: var(--text-2); font: 10.5px/1.7 var(--mono); }
+    .sep { color: var(--text-3); border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 5px; }
+    .runs { min-width: 840px; }
+    .runs td { font: 11px/1.7 var(--mono); white-space: nowrap; }
+    .ok { color: var(--add); }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 22px 0; }
+    .card { padding: 24px; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 6px; background: var(--bg); }
+    .card h3 { font-size: 21px; margin: 16px 0 12px; }
+    .card .tag { color: var(--accent); font: 10px/1.8 var(--mono); overflow-wrap: anywhere; }
+    .card p { color: var(--text-2); font-size: 14px; margin: 0; }
+    .ladder { list-style: none; padding: 0; margin: 22px 0; }
+    .ladder li { display: grid; grid-template-columns: 42px 1fr; gap: 18px; margin: 0; padding-bottom: 22px; position: relative; }
+    .ladder li::before { content: ""; position: absolute; left: 20px; top: 36px; bottom: 0; border-left: 1px solid var(--line); }
+    .ladder li:last-child::before { display: none; }
+    .step { display: grid; place-items: center; height: 36px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 7px; font: 12px var(--mono); color: var(--accent); }
+    .ladder p { margin: 4px 0 0; font-size: 14px; }
+    .limits { padding-left: 20px; font-size: 14px; }
+    #delta { border-top: 3px solid var(--accent); }
+    .delta { list-style: none; padding: 0; }
+    .delta li { display: grid; grid-template-columns: 30px 1fr; gap: 16px; padding: 17px 0; margin: 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+    .delta b { display: grid; place-items: center; height: 28px; background: var(--sunk); border-radius: 5px; font-size: 12px; color: var(--text-2); }
+    .delta .add b { color: var(--add); }
+    .delta .cut b { color: var(--cut); }
+    .colophon { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 11px; overflow-wrap: anywhere; }
+    @media (min-width: 1650px) { main { padding-left: 80px; padding-right: 80px; } }
+    @media (max-width: 1200px) {
+      .rail { width: 210px; padding: 28px 16px; }
+      main { margin-left: 210px; padding-left: 30px; padding-right: 30px; }
+      .hero-grid { gap: 26px; }
+      .map { padding: 20px 14px; }
+      section { padding: 30px; }
+    }
+    @media (max-width: 1000px) {
+      .hero-grid { grid-template-columns: 1fr; padding-top: 40px; }
+      .map { max-width: 560px; width: 100%; }
+      .map-head { margin-bottom: 18px; }
+      h1 { font-size: 42px; }
+    }
+    @media (max-width: 760px) {
+      html { scroll-padding-top: 136px; }
+      .rail { position: sticky; inset: auto; top: 0; width: 100%; padding: 13px 20px 0; gap: 10px; overflow: visible; }
+      .brand { display: flex; align-items: center; gap: 10px; padding-right: 70px; }
+      .brand-mark { width: 29px; height: 29px; margin: 0; border-radius: 7px; flex: none; }
+      .brand-mark svg { width: 19px; height: 19px; }
+      .brand .name { font-size: 13px; }
+      .brand .ver { font-size: 10px; margin: 0; }
+      .rail nav { display: flex; overflow-x: auto; min-width: 0; gap: 8px; padding-bottom: 10px; }
+      .rail-group, .rail .n, .rail-foot .path { display: none; }
+      .rail ol { display: flex; margin: 0; gap: 3px; flex: none; }
+      .rail li { margin: 0; }
+      .rail ol a { white-space: nowrap; padding: 6px 11px; font-size: 12px; }
+      .rail-foot { position: absolute; right: 20px; top: 14px; padding: 0; border: 0; }
+      #theme { padding: 6px 10px; }
+      main { margin: 0; padding: 0 22px 32px; }
+      .hero { padding-top: 25px; }
+      .hero-top { padding-bottom: 16px; }
+      .eyebrow { font-size: 11px; letter-spacing: 0; }
+      .edition { font-size: 10px; }
+      .hero-grid { gap: 32px; padding: 32px 0; }
+      h1 { font-size: clamp(31px, 7vw, 42px); letter-spacing: -1px; }
+      .hero .sub { font-size: 14px; }
+      .hero .lede { font-size: 13px; }
+      .release-label { margin-bottom: 16px; }
+      .map { max-width: none; padding: 22px 18px; }
+      .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 0; padding: 22px 0; }
+      .facts div:nth-child(3) { border: 0; padding-left: 0; }
+      .facts dd { font-size: 12px; }
+      .contents-heading { margin-top: 32px; }
+      section { padding: 25px 21px 18px; scroll-margin-top: 136px; }
+      h2 { font-size: 22px; margin-bottom: 20px; }
+      h3 { font-size: 15px; }
+      section p, section li { font-size: 14px; }
+      .cards { grid-template-columns: 1fr; }
+      pre { padding: 17px 16px; font-size: 12px; line-height: 1.9; }
+      .quiet { padding: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .hero-actions a:hover { transform: none; } }
+    @media print {
+      :root, :root:not([data-theme="light"]), [data-theme="dark"] { color-scheme: light; --bg: #fff; --panel: #fff; --text: #111; --text-2: #333; --text-3: #444; --line: #bbb; --line-soft: #ddd; --sunk: #eee; --accent: #254c38; --accent-soft: #eee; }
+      .rail, .skip, .hero-actions { display: none; }
+      main { margin: 0; padding: 0; }
+      .hero-grid { padding: 24px 0; }
+      section { border: 0; border-top: 1px solid #bbb; border-radius: 0; padding: 24px 0; }
+      h2, h3 { break-after: avoid; }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #eee; color: #111; }
+      .scroller { overflow: visible; }
+      table, .matrix, .runs { min-width: 0; table-layout: fixed; }
+      th, td, .runs td { padding: 6px; white-space: normal; overflow-wrap: anywhere; }
+      .card, .map, .facts { break-inside: avoid; }
+    }
+    .map-roles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <aside class="rail">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16 5v8M7 21v-5h18v5"/><rect x="12" y="2" width="8" height="7" rx="2"/><rect x="3" y="21" width="8" height="8" rx="2"/><rect x="21" y="21" width="8" height="8" rx="2"/></svg></span>
+      <p class="name">Codex Advisor</p>
+      <p class="ver">v0.4.0 · 使用手册</p>
+    </a>
+    <nav aria-label="章节">
+      <p class="rail-group">本版说明</p>
+      <ol>
+        <li><a href="#install"><span class="n">01</span><span>安装与更新</span></a></li>
+        <li><a href="#use"><span class="n">02</span><span>使用方式</span></a></li>
+        <li><a href="#entries"><span class="n">03</span><span>两个入口</span></a></li>
+        <li><a href="#gate"><span class="n">04</span><span>路由检查与派发核对</span></a></li>
+        <li><a href="#acceptance"><span class="n">05</span><span>独立验收</span></a></li>
+        <li><a href="#advice"><span class="n">06</span><span>过程咨询</span></a></li>
+        <li><a href="#docs"><span class="n">07</span><span>中文镜像与检查</span></a></li>
+        <li><a href="#limits"><span class="n">08</span><span>本版边界</span></a></li>
+      </ol>
+      <p class="rail-group">相对上一版</p>
+      <ol>
+        <li><a href="#delta"><span class="n">09</span><span>0.3.13 至 0.4.0</span></a></li>
+      </ol>
+    </nav>
+    <div class="rail-foot">
+      <span class="path">ADR-0013</span>
+      <button id="theme" type="button">深色</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="hero" id="top">
+        <div class="hero-top"><p class="eyebrow">Codex Advisor ／ 版本说明书</p><span class="edition">版本 0.4.0</span></div>
+        <div class="hero-grid">
+        <div class="hero-copy">
+        <span class="release-label">本版说明 · 0.4.0</span>
+        <h1>主会话自己推进，<br>需要时<em>请人查证与把关。</em></h1>
+        <p class="sub">一个只读探索入口，一个继承主会话设置的顾问入口</p>
+        <p class="lede">主会话自己实现主干。范围大或可以并行的阅读交给 <code>ca_explorer</code>；高风险交付和用户要求的审查交给新的 <code>ca_advisor</code> 线程，它以主会话的模型与强度运行。路由检查只读派发的结构化参数，派发核对读取子线程的实际设置。交互主会话可以随时调用过程咨询。</p>
+        <div class="hero-actions"><a class="primary" href="#install">开始使用 <span aria-hidden="true">↗</span></a><a href="#delta">查看版本变化 <span aria-hidden="true">↓</span></a></div>
+        </div>
+        <figure class="map" aria-label="主会话自己实现，需要时派发只读探索者或独立验收的顾问。">
+          <div class="map-head"><span>协作方式一览</span><span>2 个入口</span></div>
+          <div class="map-root"><strong>主会话</strong><span>掌握目标、实现与验收</span></div>
+          <svg class="map-connector" aria-hidden="true" viewBox="0 0 300 38" preserveAspectRatio="none" fill="none" stroke="currentColor"><path d="M150 0v18M75 37V18h150v19M71 33l4 4 4-4M221 33l4 4 4-4" vector-effect="non-scaling-stroke"/></svg>
+          <div class="map-roles two">
+            <div class="map-role"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="13" cy="13" r="8"/><path d="m19 19 8 8M9 13h8M13 9v8"/></svg><strong>探索</strong><span>只读查证 · gpt-6-luna</span></div>
+            <div class="map-role"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m16 3 11 5v8c0 6-11 13-11 13S5 22 5 16V8Z"/><path d="m11 15 4 4 7-8"/></svg><strong>顾问</strong><span>独立验收 · 主会话的设置</span></div>
+          </div>
+          <figcaption>入口不分档位；顾问的模型与强度跟随主会话。</figcaption>
+        </figure>
+        </div>
+        <dl class="facts">
+          <div>
+            <dt>插件版本</dt>
+            <dd>0.4.0</dd>
+          </div>
+          <div>
+            <dt>上一版</dt>
+            <dd>0.3.13</dd>
+          </div>
+          <div>
+            <dt>宿主</dt>
+            <dd>codex-cli 0.177.3</dd>
+          </div>
+          <div>
+            <dt>政策依据</dt>
+            <dd>ADR-0013</dd>
+          </div>
+        </dl>
+      </header>
+
+      <div class="contents-heading"><span>本版说明</span><span>从安装到验收，按需查阅。</span></div>
+
+      <section id="install">
+        <span class="kicker">第一章</span>
+        <h2>安装与更新</h2>
+        <p>需要支持插件、原生自定义代理、MCP 和钩子的 Codex，以及 Python 3.11 或更新版本、POSIX 命令行和 <code>jq</code>。Windows 上的钩子和 MCP 服务器通过 <code>sh</code> 启动，所以 PATH 必须包含 Git for Windows 的 <code>bin</code> 目录，例如 <code>C:\Program Files\Git\bin</code>。Windows 过程咨询通过 PATH 查找原生 <code>codex.exe</code>，也可以通过 npm 安装的 <code>codex.cmd</code> 定位原生可执行文件。读取 Zstandard 请求分片时，POSIX 系统使用系统的 <code>libzstd</code>，Windows 使用 Git for Windows 自带的 <code>libzstd.dll</code>。</p>
+        <p>顾问继承、路由检查和派发核对在 Codex 0.177.3 上核验。咨询者运行调用者的模型，所以该模型必须在咨询所用 Codex 可执行文件的内置模型目录里。若提供方使用 <code>S2A_API_KEY</code>，启动 Codex 的进程必须已设置该变量；插件通过 MCP 的 <code>env_vars</code> 转发它。其他变量名需要修改源码清单并更新插件。</p>
+        <pre>codex plugin marketplace add https://github.com/IpiggyI/codex-advisor.git
+codex plugin add codex-advisor@codex-advisor
+plugin_dir="$(codex plugin list --json | jq -r '.installed[] | select(.pluginId == "codex-advisor@codex-advisor") | .source.path')"
+test -n "$plugin_dir" &amp;&amp; test "$plugin_dir" != null &amp;&amp; test -d "$plugin_dir" &amp;&amp; test -f "$plugin_dir/scripts/install-agents.sh" &amp;&amp; sh "$plugin_dir/scripts/install-agents.sh"
+sh "$plugin_dir/scripts/install-agents.sh" --check</pre>
+        <p>配套安装器把 <code>ca-explorer.toml</code> 和 <code>ca-advisor.toml</code> 写入 <code>$CODEX_HOME/agents</code>，未设置时写入 <code>~/.codex/agents</code>。它只写入本插件缺失或内容不同的模板，不删除任何文件，也不读写目标目录中的其他文件或主会话配置。符号链接、非普通文件和危险目标路径在写入前被拒绝。</p>
+        <p>安装后打开全新交互会话，在 <code>/hooks</code> 中审阅并信任 <code>SessionStart</code>、<code>PreToolUse</code> 和 <code>PostToolUse</code> 三条插件钩子。安装或启用插件不会授予信任；尚未信任时，宿主跳过钩子并显示启动警告。再分别确认编排技能、两个入口和 <code>codex_advisor</code> MCP 服务器的 <code>process_consultation</code> 工具已被发现。</p>
+        <h3>更新每一侧安装</h3>
+        <p>已安装市场从 GitHub 仓库获取版本，未推送的提交不会进入安装副本。WSL 和 Windows 使用各自的原生 Codex 与配置目录；Windows 中的命令需要 Git Bash。</p>
+        <pre>codex plugin marketplace upgrade codex-advisor
+codex plugin remove codex-advisor@codex-advisor
+codex plugin add codex-advisor@codex-advisor
+plugin_dir="$(codex plugin list --json | jq -r '.installed[] | select(.pluginId == "codex-advisor@codex-advisor") | .source.path')"
+sh "$plugin_dir/scripts/install-agents.sh"
+sh "$plugin_dir/scripts/install-agents.sh" --check</pre>
+        <p><code>--check</code> 只检查，不写文件；有模板缺失或内容不同时，它失败并逐项列出。<code>--check-role explorer</code> 和 <code>--check-role advisor</code> 只检查一个入口。钩子定义是新增的或有变化时，在每一侧的全新任务里用 <code>/hooks</code> 重新审阅；信任绑定钩子的哈希值。</p>
+        <h3>升级后清理旧入口</h3>
+        <p>安装器不删除文件，所以更早版本的入口文件仍留在目标目录，也仍会出现在宿主的入口列表里。路由检查拒绝派发以 <code>ca_</code> 开头的旧入口名；更早的 <code>codex-advisor-</code> 入口不受路由检查约束。在每一侧运行下面的命令删除它们，Windows 在 Git Bash 中运行：</p>
+        <pre>agents="${CODEX_HOME:-$HOME/.codex}/agents"
+for name in explorer-mainstay-m explorer-mainstay-h explorer-crux-m explorer-crux-h explorer-rescue \
+    worker-mainstay-m worker-mainstay-h worker-crux-m worker-crux-h worker-rescue-m worker-rescue-h \
+    advisor-mainstay-m advisor-mainstay-h advisor-crux-m advisor-crux-h advisor-rescue-m advisor-rescue-h \
+    advisor-mainstay advisor-crux advisor-rescue worker-rescue \
+    explorer-light explorer-standard-m explorer-standard-h explorer-senior \
+    worker-light worker-standard-m worker-standard-h worker-senior \
+    advisor-light advisor-standard advisor-senior; do
+  rm -f "$agents/ca-$name.toml"
+done
+for name in luna-explorer luna-implementer sol-explorer sol-implementer \
+    astra-explorer astra-implementer astra-reviewer astra-advisor; do
+  rm -f "$agents/codex-advisor-$name.toml"
+done
+ls "$agents"</pre>
+        <p>列表包含 0.3.13 的十七个入口，以及更早版本发布过的二十三个入口文件。只删除列出的文件名，目标目录中的其他文件不受影响。若你自己的全局 <code>AGENTS.md</code> 以 <code>Architect</code> 模式、档位或旧入口名为触发条件，也需要一并改写。</p>
+        <p class="quiet">不要手改已安装入口。开发时只在临时 <code>CODEX_HOME</code> 中添加本地仓库路径；不要把真实安装改指向未发布工作树。</p>
+      </section>
+
+      <section id="use">
+        <span class="kicker">第二章</span>
+        <h2>使用方式</h2>
+        <pre>使用 $codex-advisor:orchestration 实现并验证这项功能。</pre>
+        <p>主会话自己实现主干，包括调试与修正，并保留用户选择的模型与推理强度。它在用户授权的目标、范围、保留决定、验收条件和资源限额内选择拆解与顺序，不为了让任务更容易而改动这些边界。</p>
+        <p>主会话亲自检查全部实际改动，包括新文件和修正，并确认测试能因预期的需求而失败。主会话检查由主会话自己运行；不写任何东西的检查可以交给探索者。高风险交付和用户明确要求的审查，在主会话检查之后还要做独立验收；其他工作在主会话检查后完成。风险取决于后果、可逆性和核实正确性的难度，不取决于步骤数、文件数或模型。</p>
+        <h3>技能按事件读取参考</h3>
+        <div class="scroller"><table><thead><tr><th scope="col">事件</th><th scope="col">需要读取的文件</th></tr></thead><tbody>
+<tr><th scope="row">派发任一入口之前</th><td><code>references/operations.md</code></td></tr>
+<tr><th scope="row">独立验收之前，以及顾问审查返回时</th><td><code>references/independent-acceptance.md</code></td></tr>
+</tbody></table></div>
+        <p><code>operations.md</code> 指向 <code>routing-profile.md</code>。后者是入口拨盘、强度排序和宿主强度别名的唯一来源。维护插件的流程不随插件发布，写在仓库的 <code>docs/agents/plugin-maintenance.md</code>。</p>
+      </section>
+
+      <section id="entries">
+        <span class="kicker">第三章</span>
+        <h2>两个入口</h2>
+        <div class="scroller"><table>
+          <thead><tr><th scope="col">入口</th><th scope="col">模型与强度</th><th scope="col">用途</th></tr></thead>
+          <tbody>
+<tr><th scope="row"><code>ca_explorer</code></th><td><code>gpt-6-luna[xhigh*, max]</code>；调用方每次派发都传 <code>reasoning_effort</code>，可选 <code>xhigh</code> 或 <code>max</code></td><td>只读证据：范围大、可拆成独立并行部分、或只需要结论的阅读</td></tr>
+<tr><th scope="row"><code>ca_advisor</code></th><td>不固定模型与强度，以主会话的模型与强度运行；派发时可以调高强度，不能调低</td><td>对交付做独立验收</td></tr>
+</tbody></table></div>
+        <p>任务里第一次派发某个入口之前，运行 <code>install-agents.sh --check-role explorer</code> 或 <code>--check-role advisor</code>。检查失败时，这次调用保持待定，直到配套安装器补齐安装；不相关的工作可以继续。</p>
+        <p>派发探索者时，把 <code>QUESTION</code> 与 <code>SCOPE</code> 两段放进 <code>message</code>。探索者返回带精确位置的 <code>FINDINGS</code>、标明推断的 <code>EXPLANATION</code> 和 <code>GAPS</code>。主会话自己核对引用；否定性搜索只在已检查的范围内证明不存在。探索既不是实现，也不是独立验收。</p>
+        <pre>agent_type: ca_explorer
+fork_turns: none
+task_name: trace_config_loading
+reasoning_effort: xhigh
+message: &lt;QUESTION 与 SCOPE&gt;</pre>
+        <p>派发顾问时不传 <code>model</code>。宿主让 <code>fork_turns: none</code> 的子线程继承主会话的模型与强度；这一点在 WSL 与 Windows 的 <code>codex exec</code> 上核验过。每次调用都开新线程，并有自己的 <code>task_name</code>；互相独立的派发可以在同一回复里并行发出。</p>
+        <p>两个入口都请求只读沙箱，宿主可能重新套用父会话更宽的权限。主会话记录实际的沙箱策略与权限配置，并比较作用范围内文件的前后状态。权限更宽时，只有不要求强制隔离、且作用范围内的状态证实没有改动，工作才继续。观察到改动，或所需的隔离不可用，都会阻止受影响的验收。作用范围内的文件没变，不证明范围之外没有写入。</p>
+      </section>
+
+      <section id="gate">
+        <span class="kicker">第四章</span>
+        <h2>路由检查与派发核对</h2>
+        <p>主会话不再写 <code>Route:</code> 行。<code>PreToolUse</code> 钩子只读 <code>spawn_agent</code> 的结构化参数与父会话记录，对 <code>ca_</code> 开头的派发依次检查：</p>
+        <ul class="limits">
+          <li>入口是随包模板之一；否则拒绝，信息列出 <code>ca_advisor, ca_explorer</code>。旧入口名也在这一步被拒。</li>
+          <li><code>task_name</code> 与 <code>message</code> 非空。</li>
+          <li><code>fork_turns</code> 为 <code>none</code>。</li>
+          <li><code>ca_explorer</code> 的 <code>reasoning_effort</code> 是 <code>xhigh</code> 或 <code>max</code>；若传入 <code>model</code>，必须是 <code>gpt-6-luna</code>。</li>
+          <li><code>ca_advisor</code> 若传入 <code>model</code>，必须等于主会话的型号；若传入 <code>reasoning_effort</code>，按 <code>low &lt; medium &lt; high &lt; xhigh &lt; max</code> 不得低于主会话的强度。宿主强度 <code>ultra</code> 按 <code>xhigh</code> 比较。主会话的设置取父会话里这次调用之前最后一个 <code>turn_context</code>。顾问不传这两个参数时，钩子不读父会话。</li>
+        </ul>
+        <p>每条拒绝信息都写明合法取值，例如入口名、允许的强度、<code>fork_turns: none</code> 或主会话的当前强度。向 <code>ca_</code> 线程发送 <code>followup_task</code> 或 <code>send_message</code> 一律被拒，信息要求开新线程。非 <code>ca_</code> 入口的派发和发往其他线程的消息照旧放行，放行时钩子不输出内容。</p>
+        <h3>派发核对</h3>
+        <p><code>PostToolUse</code> 钩子把派发结果的任务路径与父会话身份对应到唯一的子线程，读取宿主记录的模型与强度，最多等待两秒。探索者必须运行 <code>gpt-6-luna</code> 与派发时的强度；顾问必须运行主会话的型号，强度不低于主会话。相符时，钩子给主会话加一行确认：</p>
+        <pre>Codex Advisor: {role} identity, model, and effort match the host record at {model}[{effort}]; working directory and permissions were not checked.</pre>
+        <p>不符或证据缺失时，钩子加一条写明期望值与实际值的待定消息，依赖该线程的工作保持待定。没有这一行，说明钩子没有运行，例如它在 <code>/hooks</code> 里未受信任；这时运行检查器：</p>
+        <pre>sh "$plugin_dir/scripts/inspect-agent-runtime.sh" --agent ca_explorer --effort &lt;派发时的强度&gt; &lt;thread-id&gt;
+sh "$plugin_dir/scripts/inspect-agent-runtime.sh" --agent ca_advisor [--effort &lt;调高后的强度&gt;] &lt;thread-id&gt;</pre>
+        <p>检查器对 <code>ca_advisor</code> 从父会话取期望设置：父会话里时间早于子线程会话元数据的最后一个 <code>turn_context</code>。它只接受宿主现有的毫秒 UTC 时间格式，其他格式明确报错。检查器只输出白名单内的路由元数据，不输出提示或凭据。不要从角色的自述推断实际设置。</p>
+      </section>
+
+      <section id="acceptance">
+        <span class="kicker">第五章</span>
+        <h2>独立验收</h2>
+        <p>检查完交付物并完成主会话检查后，记录作用范围内的状态，把验收包发给一个新的 <code>ca_advisor</code> 线程。验收包有四段：<code>REVIEW SCOPE</code>（工作区、约束性契约、验收条件、触发原因、基线与当前交付物）、<code>ACTUAL CHANGES</code>（全部改动与新增文件、可复现的差异命令、要保留的无关改动）、<code>PRIMARY VERIFICATION</code>（执行者、范围、命令、退出状态、输出与未验证项）和 <code>PERMISSIONS</code>（要求的隔离与审查前的状态）。咨询、探索和由探索者运行的检查都不能代替独立验收。</p>
+        <p>顾问返回 <code>READINESS</code>、<code>FINDINGS</code>、<code>VERIFICATION</code> 和 <code>GAPS</code>。每条发现写明 <code>file:line</code>、触发路径、对真实用户的后果、触发前提是否常见，以及一个标签。标签只是主张，以主会话的定级为准。修任何发现之前，主会话先为每条发现写一句话：真实用户会遇到什么、多常见。</p>
+        <div class="scroller"><table><thead><tr><th scope="col">定级</th><th scope="col">条件</th><th scope="col">处理</th></tr></thead><tbody>
+<tr><th scope="row"><code>blocking</code></th><td>真实用户在常见前提下会遇到。越权或认证绕过、泄漏凭据或其他用户的数据、不可恢复的数据丢失或损坏、计费错误、未经批准的不可逆外部写入，无论多罕见都是 <code>blocking</code></td><td>进入返工，返工后用新的顾问线程再审</td></tr>
+<tr><th scope="row"><code>suggestion</code></th><td>结构或质量方面的意见</td><td>值得付出代价时再修，不引起再审</td></tr>
+<tr><th scope="row"><code>rare</code></th><td>需要罕见配置、极端并发时序、中途被破坏的环境或不支持的平台才会触发</td><td>列出，不修</td></tr>
+</tbody></table></div>
+        <p>同一改动最多两轮独立验收；第二轮之后仍有 <code>blocking</code> 发现时交给用户。同一处连续两轮都是 <code>blocking</code> 时停止打补丁，三选一：删除或回退、一次性简化、询问用户；前两项会改变用户批准过的行为时，先问用户。主会话检查顾问的派发确认行、它是否检查了完整差异、它引用的发现，以及审查前后作用范围内的状态。缺少必需的审查、证据缺失或冲突、低置信度的结论，都让受影响的验收保持待定，主会话给用户一份当前状态交接：目标、约束性决定、实际改动、检查、失败证据和剩余工作。</p>
+      </section>
+
+      <section id="advice">
+        <span class="kicker">第六章</span>
+        <h2>过程咨询</h2>
+        <p>只有交互主会话咨询。<code>SessionStart</code> 钩子在会话开始与恢复时，把姿态块与采纳块原样注入交互主会话。<code>codex exec</code> 启动的车道和原生入口收不到姿态，技能要求它们不调用过程咨询。姿态只有一种：只在多步骤任务里、选定方案之前和宣布完成之前咨询；完成前的咨询之前先把交付物保存好；每次咨询之后在下一条可见回复里复述要点。</p>
+        <p>调用 <code>codex_advisor</code> MCP 服务器的 <code>process_consultation</code> 工具，参数为 <code>{}</code>。组件从宿主记录重建调用者的有效上下文，包括未完成的回合和压缩后的有效历史。咨询者是新的、不带工具的原生会话，以调用者的型号与强度运行（<code>ultra</code> 按 <code>xhigh</code>），返回恰好一个 <code>plan</code>、<code>correction</code> 或 <code>stop</code>，并附宿主记录的模型与强度。<code>stop</code> 是成功结果。带入口身份的调用者得到明确失败，原因是过程咨询只服务主会话。</p>
+        <h3>采纳规则与失败</h3>
+        <p>默认采纳建议。照做的一步在实践中失败，或第一手证据与某条具体主张矛盾时，说明理由后偏离；自测通过不能证明建议错误。建议与用户约束、授权、保留接口或仓库规则冲突，或建立在推理缺陷上时，说明理由后直接拒绝。建议不授予授权、否决权或新要求。</p>
+        <p>失败的咨询返回明确的失败，绝不伪造建议，也不自动重试；失败不能算作独立验收。同一线程累计第三次失败后，咨询在该线程停用，重启不会清零；结果带 <code>consultationDisabled: true</code> 时，停止在该线程调用，包括完成之前的那次；报告咨询不可用，继续已授权的工作与必需的检查。必需的用户批准与独立验收照常适用。原生执行以 180 秒为基础时限，当前尝试出现输出后可延长到开始后 300 秒。</p>
+        <h3>随时停用与恢复咨询</h3>
+        <p>创建 <code>$CODEX_HOME/codex-advisor/consultation-off</code> 即停用咨询。组件从插件缓存位置推出调用者的 <code>CODEX_HOME</code>，WSL 与 Windows 各有自己的标记。标记存在时，每次调用都返回 <code>code=switched_off</code> 与 <code>consultationDisabled=true</code>，不读会话记录、不启动原生进程、不读写失败计数。删除标记即恢复，无需重启 MCP 进程；收到停用结果的线程在本线程内不再调用。</p>
+      </section>
+
+      <section id="docs">
+        <span class="kicker">第七章</span>
+        <h2>中文镜像与检查</h2>
+        <p>每个运行时 Markdown 和入口 TOML 在 <code>docs/zh/</code> 下有同路径中文镜像。入口的名称、模型、推理强度和沙箱设置与模板一致；模板不写的键，镜像也不写。镜像只在仓库保存，不随插件发布；版本说明书没有 Markdown 副本。本版的决定见 <code>docs/adr/0013-explorer-and-advisor-only.md</code>。</p>
+        <p>维护者检查脚本及其夹具在仓库的 <code>tests/</code> 下，不随插件发布；以下命令都从仓库根目录运行。</p>
+        <pre>sh tests/verify.sh
+python3 tests/test_shipped_wording.py
+python3 tests/test_context_budget.py
+python3 tests/test_zh_mirror.py
+python3 tests/test_version_manual.py
+git diff --check</pre>
+        <p><code>verify.sh</code> 包含安装、检查器、咨询和钩子四组。钩子组的 <code>verify-hooks.py</code> 与 <code>verify-routing.py</code> 执行 <code>hooks.json</code> 里的原样命令，每条拒绝用例都断言信息含合法取值。<code>test_context_budget.py</code> 给每份随包 Markdown、每个入口的说明及其总和设字符上限；新增随包文件必须登记上限，上限不按实测值放宽。</p>
+        <p>原生路由回归使用 <code>tests/verify-routing-host.py</code>。用户明确授权一次性主目录中的钩子信任绕过后，运行 <code>python3 tests/verify-routing-host.py --allow-hook-trust-bypass</code>。它通过本机固定响应服务核对派发的放行与拒绝、续发拒绝、同一回复里的并行派发、每次放行后的确认行、子线程的角色与实际设置，以及任务载荷摘要；它不调用模型服务。</p>
+      </section>
+
+      <section id="limits">
+        <span class="kicker">第八章</span>
+        <h2>本版边界</h2>
+        <ul class="limits">
+          <li>顾问继承主会话设置这一点，在 WSL 与 Windows 上都只用 <code>codex exec</code> 启动的父会话核验过；交互会话里的继承没有实测。继承不成立时，派发核对给出待定消息。</li>
+          <li>两个入口的实机派发只在 WSL 上做过；Windows 侧核验了继承，没有核验装有本版插件时的派发。</li>
+          <li>只支持 Codex 的已验证接口与版本化插件缓存布局，不提供其他宿主适配、模型提供方桥或预算服务。宿主的记录格式或缓存布局变化后，需要重新核验，不能假定兼容。</li>
+          <li>咨询通过 Codex 原生认证调用模型，组件不读取、复制或传输凭据。为隔离工具，原生发现阶段可能启动已配置的 MCP 服务，但不传入调用者上下文；咨询阶段禁用它们。</li>
+          <li>咨询者运行调用者的模型。该模型不在所用 Codex 可执行文件的内置目录里时，咨询以 <code>catalog</code> 失败。</li>
+          <li>咨询服务端不拦截车道的调用。车道收不到姿态，技能要求它们不调用；若仍调用，咨询以车道自己的设置运行。</li>
+          <li>有效上下文截至咨询调用，包含最新的压缩替换历史及其后到调用前的消息和工具结果。压缩已经移除的旧历史不会恢复，也不以摘要或固定轮数窗口替代。未知会话记录、未支持的保留事件、回滚、身份不一致、上下文丢失或实际请求证据缺失，都让咨询明确失败。</li>
+          <li>如果先前的工具调用在咨询发起时仍缺少结果，咨询返回 <code>pairing</code> 失败；应等先前的调用完成后再咨询。</li>
+          <li>比较失败的字段路径可能指向相邻请求项的字段；定位时还要结合阶段、类型和历史索引。</li>
+          <li>原生语料链按内置目录中模型实际使用的请求模式运行；没有目录模型使用的模式列为未覆盖，不执行。</li>
+          <li>钩子信任由用户在宿主内管理，插件不授予信任，也不读取信任状态。未信任、超时或执行失败的钩子不能保证阻断；缺少确认行时，对应检查保持未验证；收到待定消息，表示检查已经运行但没有通过。</li>
+          <li>Windows 上的钩子由 PowerShell 执行 <code>commandWindows</code>。设置了 <code>CODEX_HOME</code> 时，宿主以 <code>\\?\</code> 形式传入插件路径，<code>sh</code> 无法打开这个路径，钩子失败。宿主改用 <code>cmd.exe</code> 执行钩子时，<code>$env:PLUGIN_ROOT</code> 不会展开，钩子同样失败。</li>
+          <li>安装器不删除任何文件；<code>--check</code> 只报告本插件模板的缺失与不同，不报告目标目录中的其他文件。旧入口需要按第一章手动清理。</li>
+          <li>派发核对与检查器不检查工作目录与权限；只读的入口说明不证明强制隔离。路由实测证明入口能被发现并按设置执行，不证明质量、费用或稳定性。</li>
+          <li>本版不提供 Grok 路线。</li>
+        </ul>
+      </section>
+
+      <section id="delta">
+        <span class="kicker">第九章</span>
+        <h2>相对上一版</h2>
+        <p>上一版是 <a href="0.3.13.html"><code>0.3.13</code></a>。本版是破坏性更新：旧入口名、<code>Route:</code> 行和 <code>Architect</code> 模式都不再有效。</p>
+        <ul class="delta">
+          <li class="cut"><b>删</b><span>十七个按角色与档位命名的入口收为 <code>ca_explorer</code> 与 <code>ca_advisor</code> 两个，执行者角色整体删除。派发旧入口名会被拒绝，信息列出现有入口；升级后按第一章清理两侧的旧文件。</span></li>
+          <li class="cut"><b>删</b><span>删除 <code>Route:</code> 行与紧挨调用的声明要求、三个档位与依据、模型定位表、升级梯与后援档、三十分钟续用窗口、验收映射与咨询映射、未知型号的兜底拨盘、完整姿态，以及 <code>Architect</code> 模式。参考文件 <code>recovery.md</code> 与 <code>role-contracts.md</code> 删除。</span></li>
+          <li class="chg"><b>改</b><span>路由检查只读 <code>spawn_agent</code> 的结构化参数。同一回复里并行派发两个入口不再被拒；每条拒绝信息写明合法取值。</span></li>
+          <li class="chg"><b>改</b><span>向任何 <code>ca_</code> 线程续发都被拒，信息要求开新线程。上一版允许三十分钟内向执行者续发。</span></li>
+          <li class="chg"><b>改</b><span><code>ca_advisor</code> 不再固定模型，以主会话的模型与强度运行；派发时传入其他型号或更低强度会被拒。<code>ca_explorer</code> 固定 <code>gpt-6-luna</code>，强度为 <code>xhigh</code> 或 <code>max</code>。</span></li>
+          <li class="chg"><b>改</b><span>派发核对对顾问比较主会话的设置，待定消息写明期望值与实际值。检查器对 <code>ca_advisor</code> 从父会话取期望设置。</span></li>
+          <li class="chg"><b>改</b><span>咨询姿态只注入交互主会话，只有一种；<code>codex exec</code> 车道、原生入口和入口模板都不带姿态。咨询者运行调用者自己的型号与强度，带入口身份的调用者得到明确失败。</span></li>
+          <li class="chg"><b>改</b><span>独立验收的发现分为 <code>blocking</code>、<code>suggestion</code>、<code>rare</code>，以主会话的定级为准；只有 <code>blocking</code> 进入返工，最多两轮，同一处连续两轮被挡时停止打补丁。</span></li>
+          <li class="add"><b>增</b><span>新增字符上限测试，覆盖随包 Markdown 与入口说明；随包 Markdown 与入口说明合计从 76,294 字符降到 12,676 字符。</span></li>
+        </ul>
+      </section>
+
+      <footer class="colophon">对应 plugin.json 版本 0.4.0 · docs/releases/0.4.0.html</footer>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var btn = document.getElementById('theme');
+      var KEY = 'codex-advisor-manual-theme';
+
+      try {
+        var saved = localStorage.getItem(KEY);
+        if (saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+      } catch (e) { console.warn('主题偏好无法持久保存。', e.name); }
+
+      function current() {
+        var t = root.getAttribute('data-theme');
+        if (t === 'dark' || t === 'light') return t;
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+
+      function sync() {
+        var dark = current() === 'dark';
+        btn.textContent = dark ? '浅色' : '深色';
+        btn.setAttribute('aria-label', dark ? '切换到浅色主题' : '切换到深色主题');
+      }
+
+      btn.addEventListener('click', function () {
+        var next = current() === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem(KEY, next); } catch (e) { console.warn('主题偏好无法持久保存。', e.name); }
+        sync();
+      });
+      sync();
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
+
+      var links = Array.prototype.slice.call(document.querySelectorAll('.rail ol a'));
+      var byId = {};
+      links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+
+      if (!('IntersectionObserver' in window)) return;
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var hit = byId[entry.target.id];
+          if (!hit) return;
+          links.forEach(function (a) { a.classList.remove('on'); a.removeAttribute('aria-current'); });
+          hit.classList.add('on');
+          hit.setAttribute('aria-current', 'location');
+        });
+      }, { rootMargin: '-12% 0px -72% 0px' });
+
+      document.querySelectorAll('main section[id]').forEach(function (s) { io.observe(s); });
+    })();
+  </script>
+</body>
+</html>
