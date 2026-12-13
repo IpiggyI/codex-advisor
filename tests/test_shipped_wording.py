@@ -101,7 +101,9 @@ def template_models():
     models = set()
     for path in glob.glob(os.path.join(REPO_ROOT, PLUGIN, "agents", "*.toml")):
         with open(path, "rb") as fh:
-            models.add(tomllib.load(fh)["model"])
+            model = tomllib.load(fh).get("model")
+        if model:
+            models.add(model)
     return models
 
 
@@ -112,11 +114,6 @@ def profile_anchors(rel):
     if not match:
         return []
     return re.findall(r"`([^`]+)`", match.group(1) or match.group(2))
-
-
-def profile_segments(rel):
-    text = "\n".join(read_lines(rel))
-    return re.findall(r"^\|\s*`(gpt-[^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*$", text, re.M)
 
 
 def check_dial(model, efforts, anchors):
@@ -144,7 +141,6 @@ def main():
         failed += 1
 
     models = template_models()
-    segments = profile_segments(PLUGIN + "/" + PROFILE)
     for rel in (PLUGIN + "/" + PROFILE, "docs/zh/" + PROFILE):
         anchors = profile_anchors(rel)
         if set(anchors) != models or len(anchors) != len(models):
@@ -152,16 +148,6 @@ def main():
                  % (rel, anchors, sorted(models), NOTATION))
         else:
             print("PASS  profile anchors: %s" % rel)
-            passed += 1
-        placements = profile_segments(rel)
-        assigned = dict(placements)
-        if (not placements or len(assigned) != len(placements) or
-                not models.issubset(assigned) or
-                any(segment not in ("starter", "midrange", "premium", "flagship")
-                    for segment in assigned.values()) or assigned != dict(segments)):
-            fail("%s model segments must be unique, cover template models, and match both twins" % rel)
-        else:
-            print("PASS  model segments: %s" % rel)
             passed += 1
 
     # README.md carries upgrade history, so it gets the notation checks only.

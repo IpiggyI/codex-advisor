@@ -37,41 +37,37 @@ sample_name = sorted(stems.values())[0]
 sample_stem = sample_name[3:-5]
 other_name = sorted(stems.values())[1]
 other_stem = other_name[3:-5]
-worker_name = next(name for name in sorted(templates) if name.startswith('ca-worker-'))
 shipped = {}
 for filename, content in templates.items():
     data = tomllib.loads(content.decode())
     shipped[data['name']] = data
 
-# Pin model_reasoning_effort exactly when the routing profile marks a single
-# bare effort. Source: plugins/codex-advisor/skills/orchestration/references/routing-profile.md
+# A dial line pins the model, and pins model_reasoning_effort exactly when it
+# marks a single bare effort; an entry without a dial line pins neither and runs
+# the primary's dial. Source: plugins/codex-advisor/skills/orchestration/references/routing-profile.md
 profile = (plugin / 'skills/orchestration/references/routing-profile.md').read_text()
 name_re = re.compile(r'`(ca_[a-z0-9_]+)`')
 dial_re = re.compile(r'`(ca_[a-z0-9_]+)`\s+(gpt-[^\s\[]+)\[([^\]]+)\]')
 
 def parse_profile(text):
-    table_names = []
-    table_dials = {}
-    for line in text.splitlines():
-        if not line.lstrip().startswith('|'):
-            continue
-        table_names.extend(name_re.findall(line))
-        for match in dial_re.finditer(line):
-            name = match.group(1)
-            assert name not in table_dials, name
-            table_dials[name] = (match.group(2), match.group(3).strip())
-    assert len(table_names) == len(set(table_names)), table_names
-    return set(table_names), table_dials
+    dials = {}
+    for match in dial_re.finditer(text):
+        name = match.group(1)
+        assert name not in dials, name
+        dials[name] = (match.group(2), match.group(3).strip())
+    return set(name_re.findall(text)), dials
 
 def require_profile_templates(profile_text, template_data):
-    profile_set, table_dials = parse_profile(profile_text)
+    profile_set, dials = parse_profile(profile_text)
     shipped_set = set(template_data)
-    assert len(profile_set) == 17, sorted(profile_set)
+    assert len(profile_set) == 2, sorted(profile_set)
     assert profile_set == shipped_set, sorted(profile_set ^ shipped_set)
-    assert set(table_dials) == shipped_set, sorted(set(table_dials) ^ shipped_set)
-    for name, (model, inner) in table_dials.items():
-        data = template_data[name]
-        assert data['model'] == model, name
+    for name, data in template_data.items():
+        if name not in dials:
+            assert 'model' not in data and 'model_reasoning_effort' not in data, name
+            continue
+        model, inner = dials[name]
+        assert data.get('model') == model, name
         is_pinned = '*' not in inner and ',' not in inner
         assert ('model_reasoning_effort' in data) == is_pinned, name
         if is_pinned:
@@ -103,15 +99,16 @@ for label, entries in (('shipped', shipped), ('twin', twins)):
         raise AssertionError('posture check accepted a %s entry with a posture section' % label)
 print('PASS: no shipped entry or twin carries a consultation posture; negative fixture rejected')
 
-mutated_shipped = {name: dict(data) for name, data in shipped.items()}
-mutated_name = sorted(mutated_shipped)[0]
-mutated_shipped[mutated_name]['model'] = 'fixture-wrong-model'
-try:
-    require_profile_templates(profile, mutated_shipped)
-except AssertionError:
-    pass
-else:
-    raise AssertionError('profile check accepted a template with the wrong model')
+for mutated_name in sorted(shipped):
+    mutated_shipped = {name: dict(data) for name, data in shipped.items()}
+    mutated_shipped[mutated_name]['model'] = 'fixture-wrong-model'
+    try:
+        require_profile_templates(profile, mutated_shipped)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError('profile check accepted %s with the wrong model' % mutated_name)
+assert set(stems) == {'explorer', 'advisor'}, sorted(stems)
 installer = scripts / 'install-agents.sh'
 
 def snapshot(root):
@@ -227,15 +224,16 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-verify.') as tmp:
     before = snapshot(root)
     install(mixed, ok=False)
     assert snapshot(root) == before
-    previous_install = root / 'previous-worker-install'
+    previous_install = root / 'previous-install'
     previous_install.mkdir()
-    (previous_install / worker_name).write_text('old worker\n')
+    (previous_install / sample_name).write_text('old entry\n')
     upgraded = install(previous_install)
-    assert f'INSTALLED: {previous_install / worker_name}' in upgraded.stdout
-    assert (previous_install / worker_name).read_bytes() == templates[worker_name]
+    assert f'INSTALLED: {previous_install / sample_name}' in upgraded.stdout
+    assert (previous_install / sample_name).read_bytes() == templates[sample_name]
     former_target = root / 'former-entries'
     former_target.mkdir()
-    for name in ('codex-advisor-luna-explorer.toml', 'ca-worker-light.toml'):
+    for name in ('codex-advisor-luna-explorer.toml', 'ca-worker-light.toml',
+                 'ca-explorer-mainstay-m.toml', 'ca-worker-crux-m.toml', 'ca-advisor-rescue-h.toml'):
         (former_target / name).write_text('old\n')
     (former_target / 'ca-advisor-senior.toml').symlink_to(root / 'absent')
     (former_target / 'unrelated-legacy.toml').write_text('keep\n')
@@ -265,7 +263,7 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-verify.') as tmp:
     missing_flag = subprocess.run(['sh', str(installer), '--target-dir'],
                                   capture_output=True, text=True)
     assert missing_flag.returncode != 0 and 'ERROR:' in missing_flag.stderr
-print('PASS: profile/template equality, negative model fixture')
+print('PASS: two entries, profile/template equality, inherited advisor dial, negative model fixtures')
 print('PASS: fork metadata, overwrite, unchanged, check drift, former names and unrelated files untouched, refusals')
 PY
 fi
@@ -366,7 +364,7 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-runtime-test.') as tmp:
         assert result.stderr == 'ERROR: unknown argument.\n', result.stderr
 
     names = [data['name'] for _, data in templates]
-    for path, data in templates:
+    for path, data in (item for item in templates if 'model' in item[1]):
         name = data['name']
         model = data['model']
         pinned = data.get('model_reasoning_effort')
@@ -439,6 +437,54 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-runtime-test.') as tmp:
         assert evidence['sandbox_policy_type'] == 'danger-full-access'
         assert evidence['permission_profile_type'] == 'disabled'
 
+    # An entry without a pinned model expects the parent's dial from its last
+    # turn_context recorded before the child's session metadata.
+    advisor = next(data['name'] for _, data in templates if 'model' not in data)
+    parent_rollout = root / f'rollout-parent-{parent}.jsonl'
+
+    def stamped(record, timestamp):
+        return {**record, 'timestamp': timestamp}
+
+    def write_parent(*turns):
+        records = [{'type': 'session_meta', 'timestamp': '2026-10-05T09:59:00.000Z', 'payload': {'id': parent}}]
+        records += [stamped(turn_for(model, effort), when) for when, model, effort in turns]
+        parent_rollout.write_text('\n'.join(json.dumps(r) for r in records) + '\n')
+
+    child_session = stamped(session_for(advisor), '2026-10-05T10:00:05.000Z')
+    before = ('2026-10-05T10:00:00.000Z', 'gpt-6.3-astra', 'high')
+    after = ('2026-10-05T10:01:00.000Z', 'gpt-6-luna', 'low')
+    write_parent(('2026-10-05T09:59:30.000Z', 'gpt-6-luna', 'max'), before, after)
+    write([child_session, turn_for('gpt-6.3-astra', 'high')])
+    evidence = inspect('--agent', advisor, reason='inherited dial')
+    assert (evidence['model'], evidence['effort']) == ('gpt-6.3-astra', 'high'), evidence
+    write([child_session, turn_for('gpt-6.3-astra', 'xhigh')])
+    evidence = inspect('--agent', advisor, '--effort', 'xhigh', reason='raised effort')
+    assert evidence['effort'] == 'xhigh'
+    inspect('--agent', advisor, ok=False, reason='raised effort without --effort')
+    write([child_session, turn_for('gpt-6-luna', 'high')])
+    inspect('--agent', advisor, ok=False, reason='model differs from the parent')
+    write([child_session, turn_for('gpt-6.3-astra', 'low')])
+    inspect('--agent', advisor, ok=False, reason='effort lower than the parent')
+    write([child_session, turn_for('gpt-6.3-astra', 'high')])
+    write_parent(after)
+    inspect('--agent', advisor, ok=False, reason='no parent turn before the child')
+    write_parent(before)
+    write([session_for(advisor), turn_for('gpt-6.3-astra', 'high')])
+    inspect('--agent', advisor, ok=False, reason='child creation time missing')
+    write([stamped(session_for(advisor), '2026-10-05T10:00:05Z'), turn_for('gpt-6.3-astra', 'high')])
+    inspect('--agent', advisor, ok=False, reason='child creation time without milliseconds')
+    write([child_session, turn_for('gpt-6.3-astra', 'high')])
+    write_parent(('2026-10-05T10:00:00.5Z', 'gpt-6.3-astra', 'high'))
+    inspect('--agent', advisor, ok=False, reason='parent turn time in another precision')
+    write_parent(before)
+    write([child_session, turn_for('gpt-6.3-astra', 'high')])
+    duplicate_parent = root / f'rollout-copy-{parent}.jsonl'
+    duplicate_parent.write_bytes(parent_rollout.read_bytes())
+    inspect('--agent', advisor, ok=False, reason='two parent rollouts')
+    duplicate_parent.unlink()
+    parent_rollout.unlink()
+    inspect('--agent', advisor, ok=False, reason='missing parent rollout')
+
     generic_session = session_for('unrelated-role')
     generic_turn = turn_for('some-model', 'low')
     write([generic_session, generic_turn])
@@ -451,7 +497,7 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-runtime-test.') as tmp:
     inspect('--agent', sample['name'], '--effort', '--high', ok=False, reason='effort starts with --')
     inspect('--agent', 'nonexistent', ok=False, reason='unknown agent')
 
-    sample = templates[0][1]
+    sample = next(data for _, data in templates if 'model' in data)
     sample_name = sample['name']
     pinned = sample.get('model_reasoning_effort')
     sample_effort = pinned if pinned else 'high'
@@ -473,7 +519,7 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-runtime-test.') as tmp:
     bad = subprocess.run(['sh', str(inspector), '../invalid'],
                          capture_output=True, text=True)
     assert bad.returncode != 0 and not bad.stdout
-print('PASS: generic inspector, table-driven templates, former options as unknown arguments, payload filtering')
+print('PASS: generic inspector, pinned-model and inherited-dial entries, former options as unknown arguments, payload filtering')
 PY
 fi
 for script in "$plugin_scripts"/*.sh "$script_dir"/*.sh; do sh -n "$script"; done

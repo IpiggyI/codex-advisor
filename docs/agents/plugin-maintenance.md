@@ -105,12 +105,13 @@ roots. Types without an eligible sample appear in `uncoveredTypes` and fail cove
 
 Each selected history runs through production `consult_native.execute()`, including
 its catalog, configuration, injection, isolation checks, and strict request
-verification. At run time it reads the `ca_advisor_*` rows in the routing profile
-and queries `codex debug models --bundled`. Each sample runs in every request mode
-used by those advisor models, according to their `use_responses_lite` values. The
-selected advisor uses that mode in the unmodified production catalog. Modes used
-by no advisor model appear in `notCovered`; they are not executed and do not fail
-the check. `requestModes` lists the active modes and their advisor models. The
+verification. At run time it queries `codex debug models --bundled`. Because the
+consultant runs the caller's model, each sample runs in every request mode used by
+a catalog model, according to its `use_responses_lite` value. A caller model
+outside that mode is replaced by the mode's first catalog model, which uses that
+mode in the unmodified production catalog. Modes used by no catalog model appear
+in `notCovered`; they are not executed and do not fail the check. `requestModes`
+lists the active modes and their models. The
 tool does not force catalog flags. The provider is a credential-free
 loopback endpoint in a temporary home, with a fixed structured response. No caller
 provider configuration or credentials are copied. Homes, traces, and rollout
@@ -403,37 +404,39 @@ carry no posture. The hook reads no routing profile. Missing session identity
 leaves the work pending.
 
 `PreToolUse` matches `collaborationspawn_agent`, `collaborationfollowup_task`, and
-`collaborationsend_message`. It reads the route declaration from the visible assistant
-message immediately before the current call in the host transcript. The event's
-session, turn, call ID, tool, and arguments must match that transcript, and the
-declaration names the exact tool and target. An intervening message, tool call,
-turn boundary, or compaction requires a fresh declaration. Completed calls cannot
-reuse declarations. The native message remains opaque: the host forwards that
-field in `agent_message.encrypted_content`, so the hook never parses its body.
-It reads allowed dials from the routing profile and expected settings from the entry template, and
-returns `permissionDecision: deny` on an invalid route. Admission basis kinds are
-role-specific; Advisor acceptance mapping is an allowed basis in higher tiers.
-It checks structure and compatibility, not whether the cited evidence is true or
-the user authorized the work. Non-plugin spawns and resolved non-plugin targets
-pass through. Unknown or ambiguous message targets are denied.
+`collaborationsend_message`. It reads only the structured call arguments and the
+parent transcript. The native message remains opaque: the host forwards that field
+in `agent_message.encrypted_content`, so the hook never parses its body. For a
+`ca_*` spawn it checks, in order: the entry is a shipped template; `task_name` and
+`message` are nonempty; `fork_turns` is `none`; a `ca_explorer` effort is one its
+routing-profile dial allows, and any `model` equals the template's; a `ca_advisor`
+`model`, when given, equals the primary's model, and a `reasoning_effort`, when
+given, is not below the primary's effort in the profile's effort order after host
+effort mapping. The primary's dial is the last `turn_context` before the current
+call in the host transcript. The event's session, turn, call ID, tool, and
+arguments must match that transcript, and a turn boundary, compaction, or
+completed output after the call denies. A `ca_advisor` spawn without explicit
+values reads no transcript. Every denial names the legal values. Former entry
+names that an installation keeps under ADR 0008 are denied with the shipped
+names. Non-plugin spawns pass through, and a passing spawn gets no output.
 
 For continuation, the target is resolved from the caller's host session by UUID
-or absolute/relative task path. The hook reads its role and all recorded turn dials,
-requires a Worker, and compares the latest `response_item`, `event_msg`, or
-`turn_context` timestamp with UTC now. An age from zero through 1800 seconds is
-allowed; missing, invalid, naive, future, and expired times are denied. File mtime
-and session creation time do not establish recent activity. New-ticket context
-reuse and the lowest compatible tier remain caller judgments. The runtime rules
-and route form are in [operations.md](../../plugins/codex-advisor/skills/orchestration/references/operations.md#declare-every-route).
+or absolute/relative task path. A `ca_*` target is denied with an instruction to
+spawn a fresh thread. Resolved non-plugin targets pass through; unknown or
+ambiguous targets are denied.
 
 `PostToolUse` joins the native response's task path and the parent transcript
 identity to one child session header, then reads that child's host-recorded turn
-model and effort. It waits at most two seconds for child evidence to appear. A
-later unobserved write is never treated as a successful verification. On a match
-it prints one confirmation line that names the entry and its host-recorded dial
-and states that working directory and permissions were not checked; a dispatch to
-a non-`ca_*` entry gets no output. The caller-facing meaning of its messages is in
-[operations.md](../../plugins/codex-advisor/skills/orchestration/references/operations.md#read-the-dispatch-check).
+model and effort. A `ca_explorer` child must run the template model at the
+dispatched effort. A `ca_advisor` child must run the primary's model at the
+primary's effort or higher, with the primary's dial read as in `PreToolUse`. The
+hook waits at most two seconds for child evidence to appear. A later unobserved
+write is never treated as a successful verification. On a match it prints one
+confirmation line that names the entry and its host-recorded dial and states that
+working directory and permissions were not checked; a mismatch prints a pending
+message that names the expected and actual values. A dispatch to a non-`ca_*`
+entry gets no output. The caller-facing meaning of its messages is in
+[operations.md](../../plugins/codex-advisor/skills/orchestration/references/operations.md#check-the-dispatch-evidence).
 
 These hooks write no files or persistent state, including Python bytecode. They
 do not read configuration or credentials. The host-provided transcript directory
@@ -468,13 +471,14 @@ sh tests/verify.sh --consultation
 sh tests/verify.sh --hooks
 ~~~
 
-The installation group covers the installer, the seventeen entry templates, the
+The installation group covers the installer, the two entry templates, the
 manifest, and the routing profile's names/models/pins against those templates. It
 also checks that no entry or twin carries a consultation posture, with a negative
 fixture. It includes a negative fixture
 for a model mismatch and checks that other files in the target stay untouched.
-The runtime group drives the inspector from all seventeen templates and covers its
-options, template-derived expectations, rejection paths, and emitted metadata.
+The runtime group drives the inspector from both templates: a pinned model from
+its template, and an entry without a model from its parent's last `turn_context`
+before the child. It covers options, rejection paths, and emitted metadata.
 The consultation group exercises the MCP boundary with a substitute native
 executable: complete context, routing, actual request validation, isolation,
 outcomes, explicit failures, cancellation, and temporary-state cleanup. Separate
@@ -482,23 +486,28 @@ lifecycle checks cover request-ID reuse, malformed cancellation, native input
 backpressure, buffered completion, and process startup failure. Linux checks also
 cover detached descendants before and after their native parent exits. The hooks
 group runs shipped commands with pinned JSON events, checking canonical injection,
-delegate exclusion, all entry dials with the confirmation line on a match, delayed
-child evidence, and explicit pending outcomes. Every surfacing case, confirmation
+delegate exclusion, both entry dials with the confirmation line on a match, the
+Advisor dial against the primary's, delayed child evidence, and explicit pending
+outcomes that name expected and actual values. Every surfacing case, confirmation
 lines included, also rejects a disabled hook as a negative proof. It does not
 establish installed-host trust or live dispatch behavior. A template change reaches
 installation and runtime groups, so it takes the unqualified run. Documentation
 changes have no group here: check structure, links, and whether the text still
 matches actual behavior.
 
-The hooks group also runs `verify-routing.py`: all entry dials, role-specific
-bases, spawn and both continuation entrances, declaration binding and stale-declaration
-refusal, target resolution, actual dial conflicts, and exact reuse-window boundaries.
+The hooks group also runs `verify-routing.py` through the shipped `hooks.json`
+command: shipped and former entries, `fork_turns`, nonempty fields, Explorer
+efforts, the Advisor model and effort against the primary's dial including host
+effort mapping, parallel spawns in one turn, binding of the primary's dial to the
+call and turn, continuation refusal for `ca_*` targets, and target resolution.
+Every denial case asserts the legal values in the reason.
 Run `python3 tests/verify-routing-host.py --allow-hook-trust-bypass` after the user
 authorizes the disposable-home hook trust bypass. It installs the current hooks
 from a temporary local marketplace and drives the native host against a loopback
-response service; only the unrelated MCP manifest is omitted. It verifies all
-three native entrances, rejected calls, the child roles and dials, and unchanged
-packet hashes in the children's encrypted content blocks. The provider returns
+response service; only the unrelated MCP manifest is omitted. It verifies spawn
+admission and refusal, continuation refusal, parallel spawns in one turn, the
+`PostToolUse` confirmation for each admitted spawn, the child roles and dials, and
+unchanged packet hashes in the children's encrypted content blocks. The provider returns
 fixed responses and does not decrypt packets. These checks establish neither
 user-reviewed hook trust nor authenticated model behavior. Qualification evidence
 and untested boundaries live in the
@@ -531,10 +540,10 @@ establish general quality, cost, or stability.
 
 ## Choose native scenarios
 
-Select tiny disposable native scenarios from ordinary direct/delegated/mixed
-completion, explicit Architect delegation, tiered exploration, complete versus
-intermediate failure, repair/clarification, same-allocation rework, effort changes
-both ways, process consultation, and independent acceptance. Exercise the scenarios
+Select tiny disposable native scenarios from ordinary primary completion,
+exploration, complete versus intermediate failure, repair/clarification, effort
+changes both ways, process consultation, and independent acceptance with graded
+findings. Exercise the scenarios
 the change can break and record the rest as not exercised. Reuse actual calls and
 metadata across checks; after a correction, repeat the affected checks rather than
 the whole set. Record expected and observed behavior, native settings, IDs, sources,
@@ -543,13 +552,8 @@ acceptance record.
 
 ## Adjust a routing value
 
-Re-check the
-[declared assumptions](../../plugins/codex-advisor/skills/orchestration/references/routing-profile.md#declared-assumptions)
-and the account's callable dials. Then change the affected template's `model` or
-`model_reasoning_effort` and the routing profile's table together, run
-`sh tests/verify.sh`, and repeat the live route check for
-every affected entry. Model-generation changes stay confined to the profile and
-templates unless the role or tier contract also changes.
-
-A segment-only change updates the segment table without changing entry models
-or efforts.
+Re-check the account's callable dials. Then change `ca_explorer`'s `model` and
+its dial line in the routing profile together, run `sh tests/verify.sh`, and
+repeat the live route check for both entries. `ca_advisor` pins no dial, so a
+change of the primary's model needs no template change. Model-generation changes
+stay confined to the profile and templates unless an entry contract also changes.

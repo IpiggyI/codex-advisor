@@ -395,7 +395,7 @@ def load_profile(plugin):
     rows = dict((name, (model, [e.strip().rstrip('*') for e in efforts.split(',')]))
                 for name, model, efforts in re.findall(
                     r'`(ca_[a-z0-9_]+)`\s+(gpt-[^\s\[]+)\[([^\]]+)\]', profile))
-    ordering = re.search(r'Compare effort second:\s*([^\n]+)\.', profile)
+    ordering = re.search(r'Effort order:\s*([^\n]+)\.', profile)
     require(ordering is not None, 'profile', 'Routing profile effort ordering is unavailable.')
     efforts = ordering[1].split(' < ')
     aliases = dict(re.findall(r'^\|\s*`([a-z]+)`\s*\|\s*`([a-z]+)`\s*\|\s*$', profile, re.M))

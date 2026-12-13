@@ -97,3 +97,63 @@ Windows 主目录用 ChatGPT 登录，上次令牌刷新在 2026-12-05，接近�
 依据：0.3.12 及更早版本只读带 `path` 的请求引用，宿主改写分片引用之后，每次核对都在这一步失败。0.3.13（2026-12-01 发布）开始读取分片引用。2026-12-01 的 3 次开发会话失败发生在 0.3.13 的开发过程中，会话里同时出现 `0.3.12` 与 `0.3.13` 的缓存路径，失败信息仍是旧读取器的那一句。0.3.13 发布后，12 月的使用会话里没有 `trace` 失败：交互与子线程 44 次调用，车道 14 次调用。本次咨询冒烟在 `0.177.3` 上也通过了请求轨迹核对。
 
 交椰椰决定：这 32 次失败没有一次是请求轨迹核对发现的真实不一致，全部是宿主改变轨迹格式造成的误报。请求轨迹核对的去留由椰椰决定，本票不改那段代码。本分类只覆盖 `trace` 代码；请求核对也会给出 `mismatch`、`tools`、`context` 代码，这些不在本次分类范围内。
+
+## 05 两个入口与结构化路由门
+
+2026-12-13，由主代理在 WSL 上记录。宿主 `codex-cli 0.177.3`。
+
+### 确定性检查
+
+- `sh tests/verify.sh` 通过，四组都跑了：安装、运行时、咨询、钩子。钩子组包含 `verify-hooks.py` 与 `verify-routing.py`（15 个用例），两者都执行 `hooks.json` 里的原样命令。
+- `test_shipped_wording.py` 31/31、`test_zh_mirror.py` 9/9、`test_version_manual.py`、`test_consultation_native_corpus.py`、`test_consultation_upgrade.py` 通过。
+- 变异检查，每项改动后都已改回：
+  - 路由检查分别去掉入口清单、advisor 强度下限、续发拒绝、`fork_turns` 检查、advisor 型号检查，`verify-routing.py` 每次都失败（1 至 18 个用例）。
+  - 派发核对分别去掉 advisor 强度下限、去掉 advisor 型号检查、不读主代理拨盘，`verify-hooks.py` 每次都失败。
+  - 检查器改为取父会话第一个 `turn_context`，或去掉时间截断，运行时组都失败。
+
+### 回环检查
+
+椰椰在本轮授权跳过一次性主目录的钩子信任。命令为 `python3 tests/verify-routing-host.py --allow-hook-trust-bypass`，结果 `verified: true`，输出见 [`evidence/routing-host-2026-12-13.json`](evidence/routing-host-2026-12-13.json)。主代理拨盘是 `gpt-6.2-sol[medium]`，提供方是本地回环服务，不用凭据。
+
+| 调用 | 结果 |
+|---|---|
+| 派发旧入口 `ca_worker_crux_m` | 拒绝，信息列出 `ca_advisor, ca_explorer` |
+| `ca_explorer` 传 `high` | 拒绝，信息含 `xhigh or max` |
+| `ca_advisor` 传 `low` | 拒绝，信息含主代理强度 `medium` 与合法取值 |
+| `ca_advisor` 传 `model "gpt-6-luna"` | 拒绝，信息含主代理型号 |
+| `ca_explorer` 传 `xhigh` | 放行，子线程 `gpt-6-luna[xhigh]` |
+| `ca_advisor` 不传强度 | 放行，子线程 `gpt-6.2-sol[medium]` |
+| 向 explorer 线程 `followup_task`、向 advisor 线程 `send_message` | 都拒绝，信息要求开新线程 |
+| 同一回复并行派发 `ca_explorer[max]` 与 `ca_advisor` 传 `high` | 都放行，子线程 `gpt-6-luna[max]` 与 `gpt-6.2-sol[high]` |
+
+每个放行的派发，主代理后续请求里都有对应的 `PostToolUse` 确认行。所以宿主在 `PostToolUse` 事件里提供 `tool_use_id`，advisor 的派发核对能从父会话读到主代理拨盘。四个子线程收到的加密 `message` 哈希与派发时一致。
+
+### 实机派发
+
+椰椰在本轮授权。方法：
+
+- 一次性主目录建在 `/home/hyy/` 下。它收到 `auth.json` 与精简后的 `config.toml`，配置由 [`evidence/live_setup.py`](evidence/live_setup.py) 生成。
+- 副本保留提供方、登录方式、型号默认值 `gpt-6.2-sol[high]`、`service_tier`，打开 `hooks` 与 `multi_agent_v2`，保留 `[features.code_mode]`，沙箱为只读。
+- 插件由工作区经本地市场安装。缓存目录名仍是 `0.3.13`，因为版本号到 07 才改。钩子脚本和 `hooks.json` 与工作区逐字节一致。配套安装器写入 `ca-advisor.toml` 与 `ca-explorer.toml`。
+- 父会话命令：`codex exec --json --dangerously-bypass-hook-trust -m gpt-6.3-astra -c 'model_reasoning_effort="low"' -`。提示要求在同一回复里并行派发两个入口，advisor 不传型号与强度。
+
+摘要由 [`evidence/live_read.py`](evidence/live_read.py) 读出，见 [`evidence/live-dispatch-2026-12-13.txt`](evidence/live-dispatch-2026-12-13.txt)。父会话是 `01a26f2e-56a7-7752-bbf5-f3ae92bc0bcc`，拨盘 `gpt-6.3-astra[low]`。
+
+| 入口 | 显式参数 | 子线程拨盘 | 子线程 | `PostToolUse` | 检查器 |
+|---|---|---|---|---|---|
+| `ca_explorer` | `reasoning_effort "xhigh"` | `gpt-6-luna[xhigh]` | `01a26f2e-7762-7330-a554-71b7fbc9818d` | 确认行 | `--effort xhigh` 退出码 0；`--effort max` 退出码 1 |
+| `ca_advisor` | 无 | `gpt-6.3-astra[low]` | `01a26f2e-87f0-7402-92ce-7881e8740949` | 确认行 | 不传 `--effort` 退出码 0；`--effort high` 退出码 1 |
+
+- 两次派发在同一回复里发出，路由检查放行两次，拒绝 0 次。主代理随后调用 `wait_agent`，`codex exec` 以退出码 0 结束。
+- 两个子线程的沙箱都是 `read-only`，权限配置是 `managed`。
+- advisor 子线程的拨盘与父会话一致，与配置默认值不同，所以它继承自主代理，不是配置默认值。
+- 检查结束后，临时主目录、插件源副本、工作区与凭据副本都已删除。用户的真实主目录未被写入。
+
+两项依赖由真实会话的计数核对，只统计数量：
+
+- 椰椰的配置带 `[features.code_mode]`，咨询冒烟里的工具调用也经代码模式 `exec` 发出。`~/.codex/sessions` 里 12 月的会话中，`spawn_agent` 都记录为 `collaboration` 命名空间的 `function_call`，共 7 次；经代码模式 `exec` 发出的为 0 次。所以路由检查按 `tool_use_id` 找调用的做法适用于真实路径。
+- 同一批 86 个会话里，`session_meta` 86 行与 `turn_context` 118 行的时间戳都是 `dddd-dd-ddTdd:dd:dd.dddZ` 形式。检查器按字符串比较时间，所以只接受这一形式，其他形式明确报错。
+
+### 05 结论
+
+验收各项都已满足。范围：实机派发只覆盖 WSL 上的 `codex exec`，交互会话与 Windows 侧未行使。失效检查：宿主升级到 `0.177.3` 以后的版本、`PostToolUse` 不再提供 `tool_use_id`、`spawn_agent` 改经代码模式记录，或时间戳形式变化时，重跑回环检查与实机派发。

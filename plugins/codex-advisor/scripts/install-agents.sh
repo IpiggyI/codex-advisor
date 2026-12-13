@@ -15,9 +15,8 @@ The default target is "$CODEX_HOME/agents", or "$HOME/.codex/agents".
   --target-dir PATH  Use an explicit destination directory.
   --check            Report drift (differing or missing manifest files) without
                      writing.
-  --check-role ROLE  Check a template by filename stem minus the plugin prefix
-                     (for example explorer-mainstay-m, advisor-rescue-h);
-                     repeatable; implies --check.
+  --check-role ROLE  Check one template: explorer or advisor; repeatable;
+                     implies --check.
   --help            Show this help text.
 EOF
 }

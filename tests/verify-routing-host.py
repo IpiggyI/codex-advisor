@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify native route admission and opaque packet delivery using a loopback provider."""
+"""Verify native route admission, dispatch confirmation, and opaque packet delivery using a loopback provider."""
 
 import argparse
 import hashlib
@@ -16,36 +16,46 @@ REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / 'plugins/codex-advisor'
 
 
-def scenario(name, tool, target, declaration=True, advisor=False):
-    role = 'advisor' if advisor else 'worker'
-    route = (f'Route: tool={tool} target={target} role={role} tier=crux dial=gpt-6.2-sol[xhigh] '
-             f'basis={"acceptance-mapping" if advisor else "key-difficulty"} ref=local-probe')
-    arguments = {'message': 'gAAAA-native-fixture-' + name}
-    if tool == 'spawn_agent':
-        arguments.update(task_name=target, agent_type=f'ca_{role}_crux_m', fork_turns='none')
-        if advisor:
-            arguments['reasoning_effort'] = 'xhigh'
-    else:
-        arguments['target'] = target
-    return {'id': name, 'tool': tool, 'arguments': arguments,
-            'declaration': route if declaration else None, 'allowed': declaration}
+PRIMARY = ('gpt-6.2-sol', 'medium')
 
 
-def scenarios():
-    cases = [scenario('missing_spawn', 'spawn_agent', 'missing', False),
-             scenario('wrong_spawn', 'spawn_agent', 'wrong'),
-             scenario('advisor', 'spawn_agent', 'advisor', advisor=True),
-             scenario('worker', 'spawn_agent', 'worker')]
-    cases[1]['declaration'] = cases[1]['declaration'].replace('[xhigh]', '[high]')
-    cases[1]['allowed'] = False
-    for tool in ('followup_task', 'send_message'):
-        cases.append(scenario('missing_' + tool, tool, 'worker', False))
-        wrong = scenario('wrong_' + tool, tool, 'worker')
-        wrong['declaration'] = wrong['declaration'].replace('target=worker', 'target=other')
-        wrong['allowed'] = False
-        cases.extend([wrong, scenario('allowed_' + tool, tool, 'worker')])
-    cases.append(scenario('drain_messages', 'followup_task', 'worker'))
-    return cases
+def spawn(name, entry, expect=(), **extra):
+    arguments = {'agent_type': entry, 'fork_turns': 'none', 'task_name': name,
+                 'message': 'gAAAA-native-fixture-' + name, **extra}
+    return {'id': name, 'tool': 'spawn_agent', 'arguments': arguments, 'expect': expect}
+
+
+def follow(name, tool, target, expect):
+    return {'id': name, 'tool': tool, 'arguments': {'target': target, 'message': 'gAAAA-native-fixture-' + name},
+            'expect': expect}
+
+
+def steps():
+    """Each step is one model response; a step with two calls is a parallel spawn in one turn."""
+    return [
+        [spawn('former_entry', 'ca_worker_crux_m', ('ca_advisor, ca_explorer',), reasoning_effort='xhigh')],
+        [spawn('explorer_effort', 'ca_explorer', ('xhigh or max',), reasoning_effort='high')],
+        [spawn('advisor_lower', 'ca_advisor', ('primary effort medium', 'medium, high, xhigh, max'),
+               reasoning_effort='low')],
+        [spawn('advisor_model', 'ca_advisor', ('primary model gpt-6.2-sol',), model='gpt-6-luna')],
+        [spawn('explorer', 'ca_explorer', reasoning_effort='xhigh')],
+        [spawn('advisor', 'ca_advisor')],
+        [follow('followup_explorer', 'followup_task', 'explorer', ('spawn a fresh ca_explorer',))],
+        [follow('message_advisor', 'send_message', 'advisor', ('spawn a fresh ca_advisor',))],
+        [spawn('parallel_explorer', 'ca_explorer', reasoning_effort='max'),
+         spawn('parallel_advisor', 'ca_advisor', reasoning_effort='high')],
+    ]
+
+
+EXPECTED_DIALS = {'/root/explorer': ('ca_explorer', 'gpt-6-luna', 'xhigh'),
+                  '/root/advisor': ('ca_advisor', *PRIMARY),
+                  '/root/parallel_explorer': ('ca_explorer', 'gpt-6-luna', 'max'),
+                  '/root/parallel_advisor': ('ca_advisor', 'gpt-6.2-sol', 'high')}
+
+
+def from_parent(request):
+    # A child opened with fork_turns none never sees the parent's prompt.
+    return 'LOCAL_PARENT' in json.dumps(request.get('input', []))
 
 
 def message(text, identity):
@@ -53,16 +63,18 @@ def message(text, identity):
             'status': 'completed', 'content': [{'type': 'output_text', 'text': text}]}
 
 
-def response_items(request, cases):
-    outputs = [x for x in request.get('input', []) if x.get('type') == 'function_call_output']
-    if request.get('reasoning', {}).get('effort') == 'xhigh' or len(outputs) >= len(cases):
+def response_items(request, plan):
+    if not from_parent(request):
         return [message('LOCAL_COMPLETE', 'msg_complete')]
-    case = cases[len(outputs)]
-    items = [message(case['declaration'], 'msg_' + case['id'])] if case['declaration'] else []
-    items.append({'type': 'function_call', 'id': 'fc_' + case['id'], 'call_id': case['id'],
-                  'namespace': 'collaboration', 'name': case['tool'],
-                  'arguments': json.dumps(case['arguments']), 'status': 'completed'})
-    return items
+    done = sum(item.get('type') == 'function_call_output' for item in request.get('input', []))
+    seen = 0
+    for step in plan:
+        if done < seen + len(step):
+            return [{'type': 'function_call', 'id': 'fc_' + case['id'], 'call_id': case['id'],
+                     'namespace': 'collaboration', 'name': case['tool'],
+                     'arguments': json.dumps(case['arguments']), 'status': 'completed'} for case in step]
+        seen += len(step)
+    return [message('LOCAL_COMPLETE', 'msg_complete')]
 
 
 def response_events(items):
@@ -86,7 +98,7 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append(request)
-        events = response_events(response_items(request, self.server.cases))
+        events = response_events(response_items(request, self.server.plan))
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
@@ -121,7 +133,7 @@ def install(root, home, env, cwd, plugin):
 
 
 def configure(home, port):
-    (home / 'config.toml').write_text('model = "gpt-6.2-sol"\nmodel_reasoning_effort = "medium"\n'
+    (home / 'config.toml').write_text(f'model = "{PRIMARY[0]}"\nmodel_reasoning_effort = "{PRIMARY[1]}"\n'
         'approval_policy = "never"\nsandbox_mode = "read-only"\nmodel_provider = "local"\n'
         '[features]\nhooks = true\nmulti_agent_v2 = true\ncode_mode = false\n'
         'code_mode_only = false\ncode_mode_host = false\nplugins = true\n'
@@ -151,30 +163,31 @@ def child_evidence(home):
 
 
 def verify(endpoint, children):
-    outputs = {item['call_id']: item['output'] for request in endpoint.requests
-               if request.get('reasoning', {}).get('effort') != 'xhigh'
+    parents = [request for request in endpoint.requests if from_parent(request)]
+    outputs = {item['call_id']: item['output'] for request in parents
                for item in request.get('input', []) if item.get('type') == 'function_call_output'}
-    spawned = {'/root/' + c['arguments']['task_name']: c['arguments']['agent_type']
-               for c in endpoint.cases if c['tool'] == 'spawn_agent' and c['allowed']}
-    expected_packets = {target: [] for target in spawned}
+    context = json.dumps(parents)
+    expected_packets = {target: [] for target in EXPECTED_DIALS}
     results = []
-    for case in endpoint.cases:
+    for case in (case for step in endpoint.plan for case in step):
         output = outputs[case['id']]
         denied = output.startswith('Tool call blocked by PreToolUse hook: Codex Advisor route check:')
-        assert denied != case['allowed'], (case['id'], output)
-        if case['allowed']:
-            target = '/root/' + case['arguments'].get('task_name', 'worker')
-            if case['tool'] == 'spawn_agent':
-                assert json.loads(output)['task_name'] == target, output
-            else:
-                assert output == '', (case['id'], output)
-            packet = case['arguments']['message']
-            expected_packets[target].append(hashlib.sha256(packet.encode()).hexdigest())
+        assert denied == bool(case['expect']), (case['id'], output)
+        for value in case['expect']:
+            assert value in output, (case['id'], value, output)
+        if not denied:
+            target = '/root/' + case['arguments']['task_name']
+            assert json.loads(output)['task_name'] == target, output
+            expected_packets[target].append(hashlib.sha256(case['arguments']['message'].encode()).hexdigest())
+            role, model, effort = EXPECTED_DIALS[target]
+            line = f'Codex Advisor: {role} identity, model, and effort match the host record at {model}[{effort}]'
+            assert line in context, (case['id'], line)
         results.append({'call': case['id'], 'tool': case['tool'], 'allowed': not denied})
-    assert {child['task'] for child in children} == set(expected_packets), children
+    assert {child['task'] for child in children} == set(EXPECTED_DIALS), children
     for child in children:
-        assert child['role'] == spawned[child['task']] and child['dials'], child
-        assert all(d == {'model': 'gpt-6.2-sol', 'effort': 'xhigh'} for d in child['dials']), child
+        role, model, effort = EXPECTED_DIALS[child['task']]
+        assert child['role'] == role and child['dials'], child
+        assert all(d == {'model': model, 'effort': effort} for d in child['dials']), child
         assert sorted(child['packet_sha256']) == sorted(expected_packets[child['task']]), child
     return results
 
@@ -186,7 +199,7 @@ def run(plugin=PLUGIN):
         home.mkdir()
         cwd.mkdir()
         endpoint = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Endpoint)
-        endpoint.requests, endpoint.cases = [], scenarios()
+        endpoint.requests, endpoint.plan = [], steps()
         listener = threading.Thread(target=endpoint.serve_forever, daemon=True)
         listener.start()
         try:

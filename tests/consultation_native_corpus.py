@@ -153,18 +153,16 @@ def select_samples(roots):
     return samples
 
 
-def modes_from_catalog(profile, models):
-    advisors = {model for name, (model, _) in profile[0].items() if name.startswith('ca_advisor_')}
-    if not advisors:
-        raise Failure('catalog', 'The routing profile declares no advisor models.')
+def modes_from_catalog(models):
+    # The consultant runs the caller's model, so every host catalog model is a candidate in its request mode.
+    slugs = [entry.get('slug') for entry in models]
+    if not slugs or len(set(slugs)) != len(slugs) or not all(isinstance(slug, str) and slug for slug in slugs):
+        raise Failure('catalog', 'The host catalog lists no models, or repeats or omits a model slug.')
     modes = {True: [], False: []}
-    for model in sorted(advisors):
-        entries = [entry for entry in models if entry.get('slug') == model]
-        if len(entries) != 1:
-            raise Failure('catalog', 'An advisor model is missing or duplicated in the host catalog.')
-        modes[entries[0].get('use_responses_lite') is True].append(model)
+    for entry in sorted(models, key=lambda entry: entry['slug']):
+        modes[entry.get('use_responses_lite') is True].append(entry['slug'])
     return ([{'use_responses_lite': lite, 'advisorModels': names} for lite, names in modes.items() if names],
-            [{'use_responses_lite': lite, 'reason': 'No advisor model uses this request mode.'}
+            [{'use_responses_lite': lite, 'reason': 'No catalog model uses this request mode.'}
              for lite, names in modes.items() if not names])
 
 
@@ -178,7 +176,7 @@ def discover_request_modes():
             models = json.loads(output)['models']
         finally:
             native.terminate(process)
-    return modes_from_catalog(load_profile(PLUGIN), models)
+    return modes_from_catalog(models)
 
 
 def expected_dial(caller, mode):

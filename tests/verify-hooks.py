@@ -12,7 +12,6 @@ import sys
 import tempfile
 import threading
 import time
-import tomllib
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent / 'plugins/codex-advisor'
@@ -43,9 +42,11 @@ def run(event, disabled=False, plugin=PLUGIN):
     return output['additionalContext']
 
 
-def pending(event, plugin=PLUGIN):
+def pending(event, *expected, plugin=PLUGIN):
     def require_pending(value):
         assert value and 'affected work remains pending' in value, value
+        for text in expected:
+            assert text in value, (text, value)
     require_pending(run(event, plugin=plugin))
     try:
         require_pending(run(event, disabled=True, plugin=plugin))
@@ -149,39 +150,71 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-hooks-test-') as director
     print('PASS: interactive primary gets the reduced and adoption blocks at any model; exec lane, '
           'delegate, and child header get none; no routing profile read; missing canonical blocks')
 
-    templates = [tomllib.loads(path.read_text()) for path in (PLUGIN / 'agents').glob('*.toml')]
-    for template in templates:
-        role = template['name']
-        options = re.search(r'`' + role + r'`\s+[^\s\[]+\[([^\]]+)\]', PROFILE)[1]
-        effort = template.get('model_reasoning_effort', options.split(',')[0].strip().rstrip('*'))
+    explorer = re.search(r'`ca_explorer`\s+([^\s\[]+)\[([^\]]+)\]', PROFILE)
+    explorer_model = explorer[1]
+    for effort in [item.strip().rstrip('*') for item in explorer[2].split(',')]:
         event = copy.deepcopy(dispatch)
-        event['tool_input']['agent_type'] = role
-        if 'model_reasoning_effort' in template:
-            event['tool_input'].pop('reasoning_effort')
-        else:
-            event['tool_input']['reasoning_effort'] = effort
+        event['tool_input']['reasoning_effort'] = effort
         rows = copy.deepcopy(FIXTURE['child'])
-        rows[0]['payload']['agent_role'] = role
-        rows[0]['payload']['source']['subagent']['thread_spawn']['agent_role'] = role
-        rows[1]['payload'] = {'model': template['model'], 'effort': effort}
+        rows[1]['payload'] = {'model': explorer_model, 'effort': effort}
         write(child, rows)
-        confirmed(event, template['model'], effort)
-        if 'model_reasoning_effort' in template:
-            overridden = copy.deepcopy(event)
-            overridden['tool_input']['reasoning_effort'] = 'low' if effort != 'low' else 'high'
-            confirmed(overridden, template['model'], effort)
-        for key in ('model', 'effort'):
+        confirmed(event, explorer_model, effort)
+        for key, value in (('model', 'gpt-6.3-astra'), ('effort', 'high')):
             bad = copy.deepcopy(rows)
-            bad[1]['payload'][key] = 'wrong'
+            bad[1]['payload'][key] = value
             write(child, bad)
-            pending(event)
+            observed = {**rows[1]['payload'], key: value}
+            pending(event, f'expected {explorer_model}[{effort}]', f"observed {observed['model']}[{observed['effort']}]")
         write(child, rows)
-        if 'model_reasoning_effort' not in template:
-            missing = copy.deepcopy(event)
-            del missing['tool_input']['reasoning_effort']
-            pending(missing)
-    print('PASS: all %d entries, confirmation line on match, wrong model/effort, omitted caller effort; '
-          'disabled negatives' % len(templates))
+        missing = copy.deepcopy(event)
+        del missing['tool_input']['reasoning_effort']
+        pending(missing, 'without reasoning_effort')
+    print('PASS: ca_explorer confirmation at each profile effort; wrong model/effort and omitted effort pending '
+          'with expected and observed values; disabled negatives')
+
+    review = copy.deepcopy(dispatch)
+    review['tool_input'] = {'agent_type': 'ca_advisor', 'task_name': 'review', 'fork_turns': 'none'}
+    review['tool_response'] = '{"task_name":"/root/review"}'
+    advisor_rows = copy.deepcopy(FIXTURE['child'])
+    advisor_rows[0]['payload']['agent_role'] = 'ca_advisor'
+    advisor_rows[0]['payload']['source']['subagent']['thread_spawn'].update(agent_role='ca_advisor',
+                                                                            agent_path='/root/review')
+
+    def primary(event, model='gpt-6.3-astra', effort='high'):
+        write(parent, [FIXTURE['parent'],
+                       {'type': 'turn_context', 'payload': {'turn_id': event['turn_id'], 'model': model, 'effort': effort}},
+                       {'type': 'response_item', 'payload': {
+                           'type': 'function_call', 'namespace': 'collaboration', 'name': 'spawn_agent',
+                           'call_id': event['tool_use_id'], 'arguments': json.dumps(event['tool_input'])}}])
+
+    def advisor_child(model, effort):
+        rows = copy.deepcopy(advisor_rows)
+        rows[1]['payload'] = {'model': model, 'effort': effort}
+        write(child, rows)
+
+    for primary_effort, child_effort, raised in (('high', 'high', None), ('high', 'xhigh', 'xhigh'),
+                                                 ('ultra', 'ultra', None), ('ultra', 'xhigh', None)):
+        event = copy.deepcopy(review)
+        if raised:
+            event['tool_input']['reasoning_effort'] = raised
+        primary(event, effort=primary_effort)
+        advisor_child('gpt-6.3-astra', child_effort)
+        confirmed(event, 'gpt-6.3-astra', child_effort)
+    for primary_effort, model, effort in (('high', 'gpt-6-luna', 'high'), ('high', 'gpt-6.3-astra', 'medium'),
+                                          ('ultra', 'gpt-6.3-astra', 'high')):
+        primary(review, effort=primary_effort)
+        advisor_child(model, effort)
+        pending(review, f'expected the primary model gpt-6.3-astra at effort {primary_effort} or higher',
+                f'observed {model}[{effort}]')
+    advisor_child('gpt-6.3-astra', 'high')
+    write(parent, [FIXTURE['parent']])
+    pending(review, 'exactly once')
+    primary(review)
+    pending({**review, 'turn_id': 'other-turn'}, 'current turn')
+    write(parent, [FIXTURE['parent']])
+    write(child, FIXTURE['child'])
+    print('PASS: ca_advisor confirmed at the primary model with equal, raised, or host-mode effort; other model, '
+          'lower effort, and missing primary record pending; disabled negatives')
 
     write(child, FIXTURE['child'])
     fixture_turn = FIXTURE['child'][1]['payload']
@@ -201,7 +234,7 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-hooks-test-') as director
         elif mutation == 'wrong-path':
             rows[0]['payload']['source']['subagent']['thread_spawn']['agent_path'] = '/other/task'
         elif mutation == 'wrong-role':
-            rows[0]['payload']['agent_role'] = 'ca_explorer_mainstay_m'
+            rows[0]['payload']['agent_role'] = 'ca_advisor'
         elif mutation == 'wrong-session':
             rows[0]['payload']['session_id'] = 'unrelated'
         elif mutation == 'source-parent':

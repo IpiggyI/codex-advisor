@@ -1,6 +1,6 @@
-name = "ca_explorer_mainstay_h"
-description = "Explorer, mainstay tier (stronger alternative): gpt-6.2-sol, the caller passes reasoning_effort. Read-only evidence for a scoped question; spawn with fork_turns none."
-model = "gpt-6.2-sol"
+name = "ca_explorer"
+description = "Explorer: gpt-6-luna, the caller passes reasoning_effort. Read-only evidence for a scoped question; spawn a fresh thread with fork_turns none."
+model = "gpt-6-luna"
 sandbox_mode = "read-only"
 
 developer_instructions = """

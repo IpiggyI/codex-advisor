@@ -28,8 +28,8 @@ message: <Explorer packet>
 
 - `ca_explorer` takes `reasoning_effort` on every spawn, from its dial in the
   [routing profile](routing-profile.md).
-- `ca_advisor` takes no `model` and no `reasoning_effort`; it runs your model and
-  effort.
+- `ca_advisor` takes no `model`; it runs your model and effort. Pass
+  `reasoning_effort` only to raise the effort; a lower one is refused.
 - Every call opens a fresh thread with its own `task_name`. Continuing an
   existing `ca_` thread is refused; spawn a new one.
 - Installed entries are written only by the companion installer. Do not edit
@@ -43,7 +43,7 @@ not run, for example because it is untrusted in `/hooks`; then run the inspector
 
 ~~~sh
 sh "$runtime_inspector" --agent ca_explorer --effort <dispatched-effort> <native-thread-id>
-sh "$runtime_inspector" --agent ca_advisor <native-thread-id>
+sh "$runtime_inspector" --agent ca_advisor [--effort <raised-effort>] <native-thread-id>
 ~~~
 
 A failed or absent check leaves the work that rests on that thread pending.

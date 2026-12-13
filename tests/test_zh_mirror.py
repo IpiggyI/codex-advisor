@@ -10,8 +10,8 @@ PLUGIN = os.path.join(REPO_ROOT, "plugins", "codex-advisor")
 ZH = os.path.join(REPO_ROOT, "docs", "zh")
 CJK_START = 0x4E00
 CJK_END = 0x9FFF
-TOML_REQUIRED = ("name", "model")
-TOML_OPTIONAL = ("model_reasoning_effort", "sandbox_mode")
+TOML_REQUIRED = ("name",)
+TOML_OPTIONAL = ("model", "model_reasoning_effort", "sandbox_mode")
 
 
 def collect(root, suffix):

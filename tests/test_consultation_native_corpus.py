@@ -112,25 +112,23 @@ class Selection(unittest.TestCase):
 
 
 class RequestModes(unittest.TestCase):
-    def test_modes_come_only_from_advisor_rows_and_host_catalog(self):
-        profile = corpus.load_profile(corpus.PLUGIN)
+    def test_modes_come_from_the_host_catalog(self):
         models = [{'slug': 'gpt-6.2-sol', 'use_responses_lite': True},
-                  {'slug': 'gpt-6.2-astra', 'use_responses_lite': True},
-                  {'slug': 'gpt-6-luna', 'use_responses_lite': False}]
-        modes, missing = corpus.modes_from_catalog(profile, models)
-        self.assertEqual(len(modes), 1)
-        self.assertEqual(modes[0], LITE)
+                  {'slug': 'gpt-6.2-astra', 'use_responses_lite': True}]
+        modes, missing = corpus.modes_from_catalog(models)
+        self.assertEqual(modes, [LITE])
         self.assertEqual([m['use_responses_lite'] for m in missing], [False])
-        models[1]['use_responses_lite'] = False
-        modes, missing = corpus.modes_from_catalog(profile, models)
-        self.assertEqual([m['use_responses_lite'] for m in modes], [True, False])
+        models.append({'slug': 'gpt-6-luna', 'use_responses_lite': False})
+        modes, missing = corpus.modes_from_catalog(models)
+        self.assertEqual(modes, [LITE, {'use_responses_lite': False, 'advisorModels': ['gpt-6-luna']}])
         self.assertEqual(missing, [])
         self.assertEqual(corpus.expected_dial({'model': 'gpt-6.2-sol', 'effort': 'high'}, modes[1]),
-                         {'model': 'gpt-6.2-astra', 'effort': 'high'})
-        self.assertEqual(corpus.expected_dial({'model': 'gpt-6.2-astra', 'effort': 'ultra'}, modes[1]),
+                         {'model': 'gpt-6-luna', 'effort': 'high'})
+        self.assertEqual(corpus.expected_dial({'model': 'gpt-6.2-astra', 'effort': 'ultra'}, modes[0]),
                          {'model': 'gpt-6.2-astra', 'effort': 'xhigh'})
-        with self.assertRaises(Failure):
-            corpus.modes_from_catalog(profile, models[:1])
+        for broken in ([], models + [models[0]], [{'use_responses_lite': True}]):
+            with self.subTest(broken=broken), self.assertRaises(Failure):
+                corpus.modes_from_catalog(broken)
 
     def test_excluded_items_and_tools_cannot_pass_request_assertions(self):
         corpus.verify_excluded_requests([{'input': [], 'tools': []}])

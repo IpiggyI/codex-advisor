@@ -14,12 +14,15 @@ object containing only safe routing metadata. Without --sessions-dir, the sessio
 root is "$CODEX_HOME/sessions" when CODEX_HOME is already set, otherwise
 "$HOME/.codex/sessions".
 
---agent NAME selects the shipped template whose name field equals NAME. Expected
-model and any pinned effort come from that template. When the template pins an
-effort, that is the expected effort; an omitted --effort is accepted and a given
---effort must equal the pin. When the template does not pin an effort, --effort
-EFFORT is required and is the expected effort. Allowed efforts are not judged
-here; the routing profile does.
+--agent NAME selects the shipped template whose name field equals NAME. When the
+template pins a model, the expected model comes from the template. When the
+template pins an effort, that is the expected effort; an omitted --effort is
+accepted and a given --effort must equal the pin. When it pins none, --effort
+EFFORT is required and is the expected effort. When the template pins no model,
+the expected model and effort come from the parent rollout: its last turn_context
+recorded before the child's session metadata. A given --effort then replaces
+the expected effort. Allowed efforts are not judged here; the routing profile
+does.
 
 Role checks require observed model, effort, parent linkage, working directory, and
 permissions. Without --agent, emit generic routing evidence. This inspector
@@ -65,10 +68,12 @@ resolve_agent() {
     pinned_effort=$(toml_top_level "$tmpl" model_reasoning_effort)
   done
   [ "$hits" -eq 1 ] || fail "unknown agent: $requested."
-  [ -n "$resolved_model" ] || fail "template is missing model."
   expected_role=$requested
   expected_model=$resolved_model
-  if [ -n "$pinned_effort" ]; then
+  if [ -z "$resolved_model" ]; then
+    inherit=1
+    expected_effort=$requested_effort
+  elif [ -n "$pinned_effort" ]; then
     if [ -n "$requested_effort" ] && [ "$requested_effort" != "$pinned_effort" ]; then
       fail "requested effort does not match the pinned effort."
     fi
@@ -85,6 +90,7 @@ requested_effort=''
 expected_role=''
 expected_model=''
 expected_effort=''
+inherit=0
 thread_id=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -170,6 +176,45 @@ esac
 
 IFS= read -r rollout_file < "$matches_file" || fail "could not read the matched rollout filename."
 [ -f "$rollout_file" ] || fail "matched rollout is unavailable."
+
+# An entry without a pinned model runs the parent's dial: read it from the parent's
+# last turn_context recorded before the child's session metadata. Timestamps compare
+# as strings, which orders them only in the host's fixed millisecond UTC form.
+if [ "$inherit" -eq 1 ]; then
+  tab=$(printf '\t')
+  stamp='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
+  child_link=$(jq -r -s --arg stamp "$stamp" '
+    [ .[] | select(.type == "session_meta") ] as $sessions |
+    if ($sessions | length) == 1 and ($sessions[0].payload.parent_thread_id? | type) == "string"
+       and ($sessions[0].timestamp? | type) == "string" and ($sessions[0].timestamp | test($stamp))
+    then "\($sessions[0].payload.parent_thread_id)\t\($sessions[0].timestamp)"
+    else error("missing parent linkage") end
+  ' "$rollout_file" 2>/dev/null) || fail "child parent linkage or creation time is missing or unqualified."
+  parent_id=${child_link%%"$tab"*}
+  child_time=${child_link#*"$tab"}
+  if ! printf '%s\n' "$parent_id" | LC_ALL=C grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+    fail "child parent linkage is invalid."
+  fi
+  if ! find "$sessions_dir" -type f -name "rollout-*-$parent_id.jsonl" -print > "$matches_file"; then
+    fail "could not enumerate rollout filenames under the sessions directory."
+  fi
+  [ "$(awk 'END { print NR + 0 }' "$matches_file")" -eq 1 ] || fail "the parent rollout is missing or ambiguous."
+  IFS= read -r parent_file < "$matches_file" || fail "could not read the parent rollout filename."
+  parent_dial=$(jq -r -s --arg before "$child_time" --arg stamp "$stamp" '
+    [ .[] | select(.type == "turn_context") ] as $turns |
+    if any($turns[]; (.timestamp? | type) != "string" or (.timestamp | test($stamp) | not))
+    then error("unqualified parent timestamp") else . end |
+    [ $turns[] | select(.timestamp <= $before) ] |
+    if length == 0 then error("missing parent turn") else
+      (last.payload) as $turn |
+      if ($turn.model? | type) == "string" and $turn.model != "" and
+         ($turn.effort? | type) == "string" and $turn.effort != ""
+      then "\($turn.model)\t\($turn.effort)" else error("missing parent dial") end
+    end
+  ' "$parent_file" 2>/dev/null) || fail "the parent model and effort before this dispatch are missing or unqualified."
+  expected_model=${parent_dial%%"$tab"*}
+  [ -n "$expected_effort" ] || expected_effort=${parent_dial#*"$tab"}
+fi
 
 # The jq program reads only the matched JSONL and constructs a new allowlisted object.
 # It rejects absent or conflicting required routing values instead of inferring them.

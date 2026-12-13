@@ -14,7 +14,7 @@ Single-context: one `CONTEXT.md` plus `docs/adr/` at the repo root. See `docs/ag
 
 ### Chinese mirror of runtime docs
 
-Every `plugins/codex-advisor/**/*.md` and every native entry `plugins/codex-advisor/agents/*.toml` has a Chinese twin at the same relative path under `docs/zh/` (`docs/zh/skills/orchestration/…`, `docs/zh/agents/…`). A change to a runtime file updates its twin in the same commit. `python3 tests/test_zh_mirror.py` checks the one-to-one existence for both types and, for a TOML twin, that `name`, `model`, `model_reasoning_effort`, and `sandbox_mode` equal the template while the two prose keys are Chinese. The mirror is repo-only and does not ship.
+Every `plugins/codex-advisor/**/*.md` and every native entry `plugins/codex-advisor/agents/*.toml` has a Chinese twin at the same relative path under `docs/zh/` (`docs/zh/skills/orchestration/…`, `docs/zh/agents/…`). A change to a runtime file updates its twin in the same commit. `python3 tests/test_zh_mirror.py` checks the one-to-one existence for both types and, for a TOML twin, that `name` equals the template, that `model`, `model_reasoning_effort`, and `sandbox_mode` equal the template and are absent exactly where the template omits them, and that the two prose keys are Chinese. The mirror is repo-only and does not ship.
 
 ### Version manual
 
@@ -40,7 +40,7 @@ Text that ships under `plugins/codex-advisor/**`, together with its `docs/zh/**`
 ### Canonical notation for the user's declarations
 
 The user often declares models and dials in loose notation: `6-sol`, `sol`, `GPT-6.1 Sol`, `astra[low, medium]`, `[low* medium]`. Every artifact writes them in canonical form, with no note on the original spelling:
-- models as the full id an entry template's `model` carries (`gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.2-astra`);
+- models as their full id (`gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.3-astra`); in shipped text a dial uses a template model, which is `gpt-6-luna`;
 - dials as `model[a*, b]` (the routing profile's notation line); a multi-effort dial without `*` gets it on the first listed effort.
 
 Verbatim quotes of the user in specs and discussion records stay as written. Ask only when a loose name fits more than one model.

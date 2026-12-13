@@ -1,27 +1,21 @@
 #!/usr/bin/env python3
-"""Check that invalid native routing is rejected before dispatch."""
+"""Check that invalid native routing is rejected before dispatch, through the shipped hook command."""
 
 import copy
-from datetime import datetime, timedelta, timezone
-import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
-import tomllib
 import unittest
 
 PLUGIN = Path(__file__).resolve().parents[1] / 'plugins/codex-advisor'
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(PLUGIN / 'scripts'))
-spec = importlib.util.spec_from_file_location('advisor_hooks', PLUGIN / 'scripts/advisor-hooks.py')
-hooks = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(hooks)
 FIXTURE = json.loads((Path(__file__).parent / 'fixtures/hooks.json').read_text())
+SPAWN = 'collaborationspawn_agent'
+CONTINUE = ('collaborationfollowup_task', 'collaborationsend_message')
 TURN = '44444444-4444-4444-4444-444444444444'
+PRIMARY = ('gpt-6.3-astra', 'high')
 
 
 class RoutingGate(unittest.TestCase):
@@ -33,26 +27,27 @@ class RoutingGate(unittest.TestCase):
         self.parent = self.root / 'parent.jsonl'
         self.child = self.root / 'child.jsonl'
         self.rows = copy.deepcopy(FIXTURE['child'])
-        self.rows[-1]['timestamp'] = datetime.now(timezone.utc).isoformat()
         self.write(self.parent, [FIXTURE['parent']])
         self.write(self.child, self.rows)
 
     def write(self, path, rows):
         path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
 
-    def call(self, arguments, tool=hooks.SPAWN, mutate=None):
+    def turn(self, model=PRIMARY[0], effort=PRIMARY[1]):
+        return {'type': 'turn_context', 'payload': {'turn_id': TURN, 'model': model, 'effort': effort}}
+
+    def function_call(self, arguments, tool=SPAWN, call_id='call_route'):
+        return {'type': 'response_item', 'payload': {
+            'type': 'function_call', 'namespace': 'collaboration', 'name': tool.removeprefix('collaboration'),
+            'call_id': call_id, 'arguments': json.dumps(arguments)}}
+
+    def call(self, arguments, tool=SPAWN, mutate=None, rows=None, call_id='call_route'):
         event = {'hook_event_name': 'PreToolUse', 'tool_name': tool,
                  'session_id': FIXTURE['parent']['payload']['session_id'],
-                 'turn_id': TURN, 'tool_use_id': 'call_route',
+                 'turn_id': TURN, 'tool_use_id': call_id,
                  'transcript_path': str(self.parent), 'tool_input': arguments}
-        route = getattr(self, 'route', '').replace('{tool}', tool.removeprefix('collaboration'))
-        rows = [copy.deepcopy(FIXTURE['parent']),
-            {'type': 'turn_context', 'payload': {'turn_id': TURN}},
-            {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
-             'content': [{'type': 'output_text', 'text': route}]}},
-            {'type': 'response_item', 'payload': {'type': 'function_call', 'namespace': 'collaboration',
-             'name': tool.removeprefix('collaboration'), 'call_id': 'call_route',
-             'arguments': json.dumps(arguments)}}]
+        if rows is None:
+            rows = [copy.deepcopy(FIXTURE['parent']), self.turn(), self.function_call(arguments, tool)]
         if mutate:
             mutate(event, rows)
         self.write(self.parent, rows)
@@ -66,105 +61,92 @@ class RoutingGate(unittest.TestCase):
         self.assertFalse(result.stderr)
         return json.loads(result.stdout)['hookSpecificOutput'] if result.stdout else {}
 
-    def spawn(self, entry='ca_worker_crux_m', basis='key-difficulty', reference='spec.md#constraints'):
-        template = tomllib.loads((PLUGIN / 'agents' / (entry.replace('_', '-') + '.toml')).read_text())
-        model, efforts = hooks.load_profile(PLUGIN)[0][entry]
-        role, tier = entry.split('_')[1:3]
-        route = f'Route: tool={{tool}} target=example role={role} tier={tier} dial={model}[{efforts[0]}]'
-        if tier != 'mainstay':
-            route += f' basis={basis} ref={reference}'
-        self.route = route
-        args = {'agent_type': entry, 'fork_turns': 'none', 'task_name': 'example',
-                'message': 'gAAAA-native-opaque-task-packet'}
-        if 'model_reasoning_effort' not in template:
-            args['reasoning_effort'] = efforts[0]
-        return args
+    def denied(self, arguments, *expected, tool=SPAWN, mutate=None, rows=None, call_id='call_route'):
+        result = self.call(arguments, tool, mutate, rows, call_id)
+        self.assertEqual(result.get('permissionDecision'), 'deny', result)
+        reason = result.get('permissionDecisionReason', '')
+        self.assertTrue(reason.startswith('Codex Advisor route check:'), reason)
+        for value in expected:
+            self.assertIn(value, reason)
+        return reason
 
-    def continuation(self, target='fixture_worker'):
-        self.route = (f'Route: tool={{tool}} target={target} role=worker tier=crux '
-                      'dial=gpt-6.2-sol[xhigh] basis=key-difficulty ref=spec.md#constraints')
+    def allowed(self, arguments, tool=SPAWN, mutate=None, rows=None, call_id='call_route'):
+        self.assertEqual(self.call(arguments, tool, mutate, rows, call_id), {})
+
+    def explorer(self, effort='xhigh', **extra):
+        args = {'agent_type': 'ca_explorer', 'fork_turns': 'none', 'task_name': 'trace',
+                'message': 'gAAAA-native-opaque-task-packet', 'reasoning_effort': effort}
+        return {**args, **extra}
+
+    def advisor(self, **extra):
+        return {'agent_type': 'ca_advisor', 'fork_turns': 'none', 'task_name': 'review',
+                'message': 'gAAAA-native-opaque-review-packet', **extra}
+
+    def continuation(self, target='fixture_explorer'):
         return {'target': target, 'message': 'gAAAA-native-opaque-correction'}
 
-    def denied(self, arguments, tool=hooks.SPAWN, mutate=None):
-        result = self.call(arguments, tool, mutate)
-        self.assertEqual(result.get('permissionDecision'), 'deny', result)
-        self.assertTrue(result.get('permissionDecisionReason', '').startswith('Codex Advisor route check:'))
+    def test_shipped_entries_pass(self):
+        for effort in ('xhigh', 'max'):
+            self.allowed(self.explorer(effort))
+        self.allowed(self.explorer(model='gpt-6-luna'))
+        self.allowed(self.advisor())
+        self.allowed(self.advisor(model=PRIMARY[0]))
+        for effort in ('high', 'xhigh', 'max'):
+            self.allowed(self.advisor(reasoning_effort=effort))
 
-    def allowed(self, arguments, tool=hooks.SPAWN):
-        result = self.call(arguments, tool)
-        self.assertNotIn('permissionDecision', result)
-        self.assertIn('route declaration checked', result.get('additionalContext', ''), result)
+    def test_former_or_unknown_entry_lists_shipped_entries(self):
+        for entry in ('ca_worker_crux_m', 'ca_explorer_mainstay_m', 'ca_advisor_rescue_h', 'ca_unknown'):
+            with self.subTest(entry=entry):
+                self.denied({**self.explorer(), 'agent_type': entry}, entry, 'ca_advisor, ca_explorer')
 
-    def test_missing_route_is_denied(self):
-        event = {'hook_event_name': 'PreToolUse', 'tool_name': 'collaborationspawn_agent',
-                 'tool_input': {'agent_type': 'ca_worker_rescue_h', 'reasoning_effort': 'high',
-                                'task_name': 'example', 'fork_turns': 'none', 'message': 'example\n\nWork.'}}
-        result = subprocess.run([sys.executable, '-B', str(PLUGIN / 'scripts/advisor-hooks.py')],
-                                input=json.dumps(event), text=True, capture_output=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        output = json.loads(result.stdout or '{}').get('hookSpecificOutput', {})
-        self.assertEqual(output.get('permissionDecision'), 'deny', output)
+    def test_fork_turns_must_be_none(self):
+        for value in ('all', None):
+            for args in (self.explorer(fork_turns=value), self.advisor(fork_turns=value)):
+                with self.subTest(entry=args['agent_type'], fork_turns=value):
+                    self.denied(args, 'fork_turns: none')
 
-    def test_opaque_message_with_bound_visible_route(self):
-        args = self.spawn('ca_advisor_crux_m', 'acceptance-mapping')
-        self.allowed(args)
+    def test_task_name_and_message_must_be_nonempty(self):
+        for field, value in (('task_name', ''), ('task_name', ' '), ('task_name', None),
+                             ('message', ''), ('message', None)):
+            with self.subTest(field=field, value=value):
+                self.denied(self.explorer(**{field: value}), field, 'nonempty')
 
-    def test_all_shipped_entries_and_efforts(self):
-        for entry, (model, efforts) in hooks.load_profile(PLUGIN)[0].items():
-            for effort in efforts:
-                with self.subTest(entry=entry, effort=effort):
-                    basis = 'acceptance-mapping' if '_advisor_' in entry else 'user-declaration'
-                    args = self.spawn(entry, basis)
-                    self.route = self.route.replace(f'[{efforts[0]}]', f'[{effort}]')
-                    if 'reasoning_effort' in args:
-                        args['reasoning_effort'] = effort
-                    self.allowed(args)
+    def test_explorer_effort_and_model_stay_inside_the_entry(self):
+        for effort in ('high', 'low', 'ultra', None):
+            with self.subTest(effort=effort):
+                self.denied(self.explorer(effort), 'reasoning_effort xhigh or max')
+        self.denied(self.explorer(model='gpt-6.3-astra'), 'gpt-6-luna', 'omit model')
 
-    def test_route_mismatches_and_missing_fields(self):
-        for before, after in [('role=worker', 'role=explorer'), ('tier=crux', 'tier=rescue'),
-                              ('gpt-6.2-sol', 'gpt-6.2-astra'), ('[xhigh]', '[high]'),
-                              ('basis=key-difficulty', 'basis=acceptance-mapping'),
-                              ('ref=spec.md#constraints', 'ref= '), ('Route:', 'route:'),
-                              (' basis=key-difficulty ref=spec.md#constraints', '')]:
-            with self.subTest(after=after):
-                args = self.spawn()
-                self.route = self.route.replace(before, after)
-                self.denied(args)
-        for field, value in [('fork_turns', 'all'), ('task_name', 'different'), ('message', None)]:
-            args = self.spawn()
-            args[field] = value
-            self.denied(args)
-        args = self.spawn('ca_worker_mainstay_h')
-        args.pop('reasoning_effort')
-        self.denied(args)
-        args = self.spawn('ca_worker_mainstay_h')
-        args['reasoning_effort'] = 'high'
-        self.denied(args)
+    def test_advisor_model_must_equal_the_primary(self):
+        self.denied(self.advisor(model='gpt-6-luna'), 'primary model ' + PRIMARY[0], 'omit model')
 
-    def test_admission_basis_by_role_and_tier(self):
-        for role in ('worker', 'explorer', 'advisor'):
-            for tier in ('crux', 'rescue'):
-                entry = next(x for x in hooks.load_profile(PLUGIN)[0] if x.startswith(f'ca_{role}_{tier}'))
-                valid = ({'acceptance-mapping', 'user-declaration'} if role == 'advisor' else
-                         {'failure', 'user-declaration'} | ({'key-difficulty'} if tier == 'crux' else set()))
-                for basis in ('failure', 'user-declaration', 'key-difficulty', 'acceptance-mapping', 'unknown'):
-                    with self.subTest(role=role, tier=tier, basis=basis):
-                        (self.allowed if basis in valid else self.denied)(self.spawn(entry, basis))
+    def test_advisor_effort_cannot_fall_below_the_primary(self):
+        for effort in ('low', 'medium'):
+            with self.subTest(effort=effort):
+                self.denied(self.advisor(reasoning_effort=effort), 'primary effort high',
+                            'omit reasoning_effort or pass one of: high, xhigh, max')
+        self.denied(self.advisor(reasoning_effort='extreme'), 'low < medium < high < xhigh < max')
 
-    def test_followup_and_message_targets_and_invalid_routes(self):
-        for tool in hooks.CONTINUE:
-            for target in ('fixture_worker', '/root/fixture_worker', self.rows[0]['payload']['id']):
-                self.allowed(self.continuation(target), tool)
-            for target in ('absent', '', None):
-                self.denied(self.continuation(target), tool)
-            args = self.continuation()
-            self.route = 'New work without a route.'
-            self.denied(args, tool)
-            args = self.continuation()
-            self.route = self.route.replace('[xhigh]', '[max]')
-            self.denied(args, tool)
+    def test_primary_host_effort_compares_at_its_underlying_effort(self):
+        rows = lambda args: [copy.deepcopy(FIXTURE['parent']), self.turn(effort='ultra'), self.function_call(args)]
+        for effort in ('xhigh', 'ultra', 'max'):
+            args = self.advisor(reasoning_effort=effort)
+            self.allowed(args, rows=rows(args))
+        args = self.advisor(reasoning_effort='high')
+        self.denied(args, 'primary effort ultra', 'pass one of: xhigh, max', rows=rows(args))
 
-    def test_declaration_is_bound_to_call_turn_tool_target_and_parent(self):
+    def test_parallel_spawns_in_one_turn_both_pass(self):
+        explorer, advisor = self.explorer(), self.advisor(reasoning_effort='high')
+        rows = [copy.deepcopy(FIXTURE['parent']), self.turn(),
+                self.function_call(explorer, call_id='call_explorer'),
+                self.function_call(advisor, call_id='call_advisor')]
+        self.allowed(explorer, rows=copy.deepcopy(rows), call_id='call_explorer')
+        self.allowed(advisor, rows=copy.deepcopy(rows), call_id='call_advisor')
+        lowered = self.advisor(reasoning_effort='low')
+        rows[-1] = self.function_call(lowered, call_id='call_advisor')
+        self.denied(lowered, 'primary effort high', rows=rows, call_id='call_advisor')
+
+    def test_primary_dial_is_bound_to_call_turn_and_parent(self):
         mutations = {
             'call id': lambda e, r: e.update(tool_use_id='other'),
             'missing call id': lambda e, r: e.pop('tool_use_id'),
@@ -175,146 +157,61 @@ class RoutingGate(unittest.TestCase):
             'turn': lambda e, r: e.update(turn_id='other'),
             'missing turn': lambda e, r: e.pop('turn_id'),
             'parent': lambda e, r: e.update(session_id='other'),
-            'user declaration': lambda e, r: r[-2]['payload'].update(role='user'),
-            'developer declaration': lambda e, r: r[-2]['payload'].update(role='developer'),
+            'missing primary effort': lambda e, r: r[1]['payload'].pop('effort'),
+            'missing primary model': lambda e, r: r[1]['payload'].pop('model'),
             'completed call': lambda e, r: r.append({'type': 'response_item', 'payload': {
                 'type': 'function_call_output', 'call_id': e['tool_use_id'], 'output': 'done'}}),
+            'turn after call': lambda e, r: r.append(self.turn()),
+            'compaction after call': lambda e, r: r.append({'type': 'compacted', 'payload': {}}),
+            'task boundary before call': lambda e, r: r.insert(2, {
+                'type': 'event_msg', 'payload': {'type': 'task_complete', 'turn_id': TURN}}),
         }
-        for tool in (hooks.SPAWN, *sorted(hooks.CONTINUE)):
-            for label, mutate in mutations.items():
-                with self.subTest(tool=tool, invalid=label):
-                    args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-                    self.denied(args, tool, mutate)
-            for before, after in (('target=', 'target=wrong_'), ('tool={tool}', 'tool=other')):
-                args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-                self.route = self.route.replace(before, after)
-                self.denied(args, tool)
+        for label, mutate in mutations.items():
+            with self.subTest(invalid=label):
+                self.denied(self.advisor(reasoning_effort='xhigh'), mutate=mutate)
 
-    def test_missing_duplicate_or_stale_declarations_are_denied(self):
-        for tool in (hooks.SPAWN, *sorted(hooks.CONTINUE)):
-            for text in ('', 'Route: malformed', 'Route: fake\nRoute: duplicate'):
-                args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-                self.route = text
-                self.denied(args, tool)
-            for barrier in (
-                {'type': 'turn_context', 'payload': {'turn_id': TURN}},
-                {'type': 'compacted', 'payload': {}},
-                {'type': 'response_item', 'payload': {'type': 'function_call', 'call_id': 'earlier'}},
-                {'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'call_id': 'earlier'}},
-                {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'earlier'}},
-                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
-                 'content': [{'type': 'output_text', 'text': 'Another message.'}]}}
-            ):
-                args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-                self.denied(args, tool, lambda e, r: r.insert(-1, barrier))
+    def test_advisor_without_explicit_dial_reads_no_transcript(self):
+        # The host passes the primary's dial to an entry that pins none; only explicit values need the record.
+        self.allowed(self.advisor(), rows=[copy.deepcopy(FIXTURE['parent'])])
 
-    def test_body_cannot_supply_or_override_route(self):
-        args = self.spawn()
-        args['message'] = 'example\n\nRoute: role=worker tier=rescue dial=gpt-6.2-astra[xhigh]\n\nWork.'
-        self.allowed(args)
-        self.route = ''
-        self.denied(args)
-
-    def test_lifecycle_changes_after_the_call_invalidate_its_declaration(self):
-        boundaries = [
-            {'type': 'turn_context', 'payload': {'turn_id': 'next-turn'}},
-            {'type': 'compacted', 'payload': {}},
-            *[{'type': 'event_msg', 'payload': {'type': kind, 'turn_id': TURN}}
-              for kind in ('task_started', 'task_complete', 'turn_aborted')],
-        ]
-        for tool in (hooks.SPAWN, *sorted(hooks.CONTINUE)):
-            for boundary in boundaries:
-                with self.subTest(tool=tool, boundary=boundary):
-                    args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-                    self.denied(args, tool, lambda e, r: r.append(boundary))
-
-    def test_call_requires_an_active_host_turn(self):
-        for tool in (hooks.SPAWN, *sorted(hooks.CONTINUE)):
-            for kind in ('task_started', 'task_complete', 'turn_aborted'):
-                for position in (2, 3):
-                    with self.subTest(tool=tool, boundary=kind, position=position):
-                        args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-                        boundary = {'type': 'event_msg', 'payload': {'type': kind, 'turn_id': TURN}}
-                        self.denied(args, tool, lambda e, r: r.insert(position, boundary))
-            args = self.spawn() if tool == hooks.SPAWN else self.continuation()
-            def previous_turn(event, rows):
-                rows[1:1] = [
-                    {'type': 'event_msg', 'payload': {'type': 'task_complete', 'turn_id': 'previous'}},
-                    {'type': 'event_msg', 'payload': {'type': 'task_started', 'turn_id': TURN}},
-                ]
-            result = self.call(args, tool, previous_turn)
-            self.assertIn('route declaration checked', result.get('additionalContext', ''), result)
-
-    def test_new_declaration_after_compaction_and_intervening_reasoning(self):
-        args = self.spawn()
-        def mutate(event, rows):
-            rows.insert(2, {'type': 'compacted', 'payload': {}})
-            rows.insert(-1, {'type': 'response_item', 'payload': {'type': 'reasoning', 'summary': []}})
-        result = self.call(args, mutate=mutate)
-        self.assertIn('route declaration checked', result.get('additionalContext', ''), result)
-
-    def test_stale_unknown_future_and_conflicting_host_evidence(self):
-        for timestamp in (None, 'invalid', '2026-01-01T00:00:00',
-                          (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat(),
-                          (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()):
-            with self.subTest(timestamp=timestamp):
-                self.rows[-1]['timestamp'] = timestamp
-                self.write(self.child, self.rows)
-                for tool in hooks.CONTINUE:
-                    self.denied(self.continuation(), tool)
-        self.rows[-1]['timestamp'] = datetime.now(timezone.utc).isoformat()
-        self.rows[-1]['payload']['effort'] = 'high'
-        self.write(self.child, self.rows)
-        self.denied(self.continuation(), 'collaborationfollowup_task')
-
-    def test_exact_window_boundary(self):
-        now = datetime(2026, 10, 5, tzinfo=timezone.utc)
-        for age, passes in [(0, True), (1799.999, True), (1800, True), (1800.001, False), (-0.001, False)]:
-            self.rows[-1]['timestamp'] = (now - timedelta(seconds=age)).isoformat()
-            self.write(self.child, self.rows)
-            if passes:
-                hooks.check_window(self.child, now)
-            else:
-                with self.assertRaises(hooks.Pending):
-                    hooks.check_window(self.child, now)
-
-    def test_latest_activity_not_file_mtime_or_first_turn(self):
-        self.rows[-1]['timestamp'] = '2020-01-01T00:00:00Z'
-        self.rows.append({'type': 'event_msg', 'timestamp': datetime.now(timezone.utc).isoformat(),
-                          'payload': {'type': 'task_complete'}})
-        self.write(self.child, self.rows)
-        os.utime(self.child, (0, 0))
-        self.allowed(self.continuation(), 'collaborationfollowup_task')
-        self.rows[-1].pop('timestamp')
-        self.write(self.child, self.rows)
-        self.denied(self.continuation(), 'collaborationfollowup_task')
-
-    def test_ambiguous_and_other_session_targets_are_denied(self):
-        self.write(self.root / 'duplicate.jsonl', self.rows)
-        self.denied(self.continuation(), 'collaborationfollowup_task')
-        (self.root / 'duplicate.jsonl').unlink()
-        self.rows[0]['payload']['session_id'] = 'other'
-        self.write(self.child, self.rows)
-        self.denied(self.continuation(), 'collaborationfollowup_task')
-
-    def test_explorer_and_advisor_reuse_denied(self):
-        for entry in ('ca_explorer_crux_h', 'ca_advisor_crux_m'):
+    def test_continuation_to_native_entries_is_denied(self):
+        for entry in ('ca_explorer', 'ca_advisor', 'ca_worker_crux_m'):
             self.rows[0]['payload']['agent_role'] = entry
             self.rows[0]['payload']['source']['subagent']['thread_spawn']['agent_role'] = entry
             self.write(self.child, self.rows)
-            for tool in hooks.CONTINUE:
-                self.denied(self.continuation(), tool)
+            for tool in CONTINUE:
+                for target in ('fixture_explorer', '/root/fixture_explorer', self.rows[0]['payload']['id']):
+                    with self.subTest(entry=entry, tool=tool, target=target):
+                        self.denied(self.continuation(target), entry, 'spawn a fresh', 'task_name',
+                                    tool=tool, rows=[copy.deepcopy(FIXTURE['parent'])])
+
+    def test_continuation_target_must_resolve(self):
+        for tool in CONTINUE:
+            for target in ('absent', '', None):
+                self.denied(self.continuation(target), tool=tool, rows=[copy.deepcopy(FIXTURE['parent'])])
+        self.write(self.root / 'duplicate.jsonl', self.rows)
+        self.denied(self.continuation(), tool=CONTINUE[0], rows=[copy.deepcopy(FIXTURE['parent'])])
 
     def test_missing_or_conflicting_target_identity_is_denied(self):
-        for entry in (None, '', 'default'):
+        for entry in (None, ''):
             self.rows[0]['payload']['agent_role'] = entry
             self.write(self.child, self.rows)
-            for tool in hooks.CONTINUE:
-                self.denied(self.continuation(), tool)
+            for tool in CONTINUE:
+                self.denied(self.continuation(), tool=tool, rows=[copy.deepcopy(FIXTURE['parent'])])
+        self.rows[0]['payload']['agent_role'] = 'default'
+        self.write(self.child, self.rows)
+        self.denied(self.continuation(), tool=CONTINUE[0], rows=[copy.deepcopy(FIXTURE['parent'])])
 
-    def test_unrelated_entries_and_parent_messages_are_unchanged(self):
-        self.assertEqual(self.call({'agent_type': 'default'}), {})
-        self.assertEqual(self.call({'target': '/root', 'message': 'Report.'}, 'collaborationsend_message'), {})
+    def test_unrelated_entries_and_threads_pass(self):
+        self.allowed({'agent_type': 'default'})
+        self.allowed({'agent_type': 'explorer', 'fork_turns': 'all'})
+        self.allowed(self.continuation('/root'), tool='collaborationsend_message',
+                     rows=[copy.deepcopy(FIXTURE['parent'])])
+        self.rows[0]['payload']['agent_role'] = 'default'
+        self.rows[0]['payload']['source']['subagent']['thread_spawn']['agent_role'] = 'default'
+        self.write(self.child, self.rows)
+        for tool in CONTINUE:
+            self.allowed(self.continuation(), tool=tool, rows=[copy.deepcopy(FIXTURE['parent'])])
 
 
 if __name__ == '__main__':

@@ -1,0 +1,11 @@
+parent source: exec
+parent dials: [('gpt-6.3-astra', 'low')]
+call: function_call collaboration spawn_agent call_ATNtCrSJgyZ8I9W0Anvk3Yal {'agent_type': 'ca_explorer', 'fork_turns': 'none', 'task_name': 'live_explorer', 'reasoning_effort': 'xhigh'}
+call: function_call collaboration spawn_agent call_v5DKM4PHAp9SNJSjZZW3WZpw {'agent_type': 'ca_advisor', 'fork_turns': 'none', 'task_name': 'live_advisor'}
+call: function_call collaboration wait_agent call_E8C94OQPaW0aXzXHN13Wvylj {}
+outputs: 3
+hook line: Codex Advisor: ca_advisor identity, model, and effort match the host record at gpt-6.3-astra[low]; working directory and permissions were not checked.
+hook line: Codex Advisor: ca_explorer identity, model, and effort match the host record at gpt-6-luna[xhigh]; working directory and permissions were not checked.
+blocked: 0
+child: 01a26f2e-87f0-7402-92ce-7881e8740949 ca_advisor /root/live_advisor dials [('gpt-6.3-astra', 'low')] sandbox ['read-only']
+child: 01a26f2e-7762-7330-a554-71b7fbc9818d ca_explorer /root/live_explorer dials [('gpt-6-luna', 'xhigh')] sandbox ['read-only']

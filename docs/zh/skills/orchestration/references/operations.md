@@ -23,7 +23,7 @@ message: <Explorer 请求包>
 ~~~
 
 - `ca_explorer` 每次派发都传 `reasoning_effort`，取值来自 [routing profile](routing-profile.md) 里它的拨盘。
-- `ca_advisor` 不传 `model`，也不传 `reasoning_effort`；它以你的模型与强度运行。
+- `ca_advisor` 不传 `model`；它以你的模型与强度运行。只在调高强度时传 `reasoning_effort`；更低的强度会被拒绝。
 - 每次调用都开新线程，并有自己的 `task_name`。向已有的 `ca_` 线程续发会被拒绝；请重新派发。
 - 已安装的入口只由 companion installer 写入。不要为改变拨盘而编辑入口文件或 primary 设置。
 
@@ -33,7 +33,7 @@ message: <Explorer 请求包>
 
 ~~~sh
 sh "$runtime_inspector" --agent ca_explorer --effort <派发时的强度> <native-thread-id>
-sh "$runtime_inspector" --agent ca_advisor <native-thread-id>
+sh "$runtime_inspector" --agent ca_advisor [--effort <调高后的强度>] <native-thread-id>
 ~~~
 
 检查失败或缺失时，依赖该线程的工作保持待定。绝不从角色的自述推断实际设置。
