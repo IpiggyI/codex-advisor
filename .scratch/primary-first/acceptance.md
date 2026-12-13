@@ -157,3 +157,13 @@ Windows 主目录用 ChatGPT 登录，上次令牌刷新在 2026-12-05，接近�
 ### 05 结论
 
 验收各项都已满足。范围：实机派发只覆盖 WSL 上的 `codex exec`，交互会话与 Windows 侧未行使。失效检查：宿主升级到 `0.177.3` 以后的版本、`PostToolUse` 不再提供 `tool_use_id`、`spawn_agent` 改经代码模式记录，或时间戳形式变化时，重跑回环检查与实机派发。
+
+## 03 与 05 的独立验收
+
+2026-12-13，第一轮。插件 advisor 经 fable-advisor 的 `codex` 车道以 `--scene review` 派发，路由为 `role=advisor tier=mainstay`。runner 提交的拨盘是 `gpt-6.3-astra[medium]`，这是提交值，不是观测值。会话 `01a26f32-b616-7113-9b9a-0633a65f7217`，回执 `error_class: complete`，车道只读，没有改动文件。
+
+- 验收包写明两个提交（03 为 `7bdebc3`，05 为 `5eb175d`）、规格的约束性章节、两张工单的验收条件、主代理的检查与证据位置，并禁止车道写文件、跑测试、调用 `codex` 或任何咨询工具。
+- 车道调用了 6 次工具。它读了两张工单、规格相关章节、03 的脚本差异、05 的钩子、检查器与安装器差异、两个入口模板、`hooks.json`、路由配置、`verify-routing.py` 全文，以及 `verify-hooks.py`、`verify.sh`、`verify-consultation.py` 的相关断言和本记录的证据文件。
+- 结论：ACCEPT，没有发现。它没有重跑测试，以记录的证据为准；它指出实机证据只覆盖 WSL 的 `codex exec`。
+- 结论里的「第二轮」一词来自 dispatch.mjs 自动收集的 `review.diff`。那份差异取的是 HEAD 与工作区之差，只含本任务以外的未跟踪文件，其中有别的审查记录。车道按验收包里的提交命令审查了正确的改动。这是第一轮。
+- 没有发现，所以没有需要定级或返工的项。
