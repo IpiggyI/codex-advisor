@@ -39,15 +39,11 @@ _Avoid_: Counting intermediate test or tool failures, or mere disagreement with 
 
 **Process consultation**:
 A zero-argument judgment call by the interactive **Primary agent** that receives its current effective context, runs at its **Dial**, and returns a plan, correction, stop signal, or explicit failure. It uses no request packet and never replaces independent acceptance.
-_Avoid_: Decision packet; a caller-written summary; fabricated advice after failed context reconstruction; consultation from a lane or a native entry.
+_Avoid_: Decision packet; a caller-written summary; fabricated advice after failed context reconstruction; consultation from a lane or a native entry; a reconcile call (retired).
 
 **Reduced posture**:
 The only consultation posture, given to the interactive **Primary agent** at session start. On multi-step work it calls before settling on an approach and before declaring done.
 _Avoid_: Injecting a posture into a lane or a native entry; the full posture or selecting a posture by model identity (retired).
-
-**Reconcile call**:
-One additional process consultation that states the evidence-advice conflict and asks which constraint breaks the tie.
-_Avoid_: Silently changing direction.
 
 **Primary checks**:
 The checks the primary owns and confirms for acceptance. It runs them itself; an **Explorer** may run a check that writes nothing. The record carries executor, scope, command, exit status, output location, and unverified items. Inspecting the actual complete diff and confirming that a test can fail for the intended requirement stay with the primary.

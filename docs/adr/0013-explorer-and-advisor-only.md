@@ -58,10 +58,12 @@ posture when the session source is `exec` or a subagent. One posture remains: th
 former reduced posture plus the adoption block; the full posture is deleted, and
 posture selection no longer reads the routing profile. Entry templates carry no
 posture block. The consultant runs the caller's model and effort, with effort first
-normalized through the host aliases. A caller with an entry identity receives an
-explicit failure stating that process consultation serves only the primary. Calls
-from lanes are not blocked in the consultation server. The request-trace check is
-unchanged.
+normalized through the host aliases. Because the consultant always runs the caller's
+model, the adoption block's model comparison is dropped: advice resting on a
+reasoning flaw is rejected directly, and the reconcile call is retired. A caller
+with an entry identity receives an explicit failure stating that process
+consultation serves only the primary. Calls from lanes are not blocked in the
+consultation server. The request-trace check is unchanged.
 
 **Independent acceptance and finding grades.** Each Advisor finding carries
 `file:line`, the trigger path, the consequence for a real user, whether its
@@ -130,7 +132,7 @@ Retired names, kept here so later readers can map old records: entries
 `ca_advisor_mainstay_h`, `ca_advisor_crux_m`, `ca_advisor_crux_h`,
 `ca_advisor_rescue_m`, `ca_advisor_rescue_h`; tiers `mainstay`, `crux`, `rescue`;
 segments `starter`, `midrange`, `premium`, `flagship`; the bases `key-difficulty`,
-`failure`, `user-declaration`, `acceptance-mapping`; the full posture.
+`failure`, `user-declaration`, `acceptance-mapping`; the full posture; the reconcile call.
 
 The user mostly runs Codex as the execution end of two other harnesses and sometimes
 directly. The role pool served neither use. Session records from `0.3.0` through

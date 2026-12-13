@@ -37,7 +37,7 @@ def agent_item():
             'internal_chat_message_metadata_passthrough': {'turn_id': TURN, 'create_time': 'fixture'}}
 
 
-def fixture(model='gpt-6-sol', effort='high', role=None, thread=THREAD):
+def fixture(model='gpt-6.2-sol', effort='xhigh', role=None, thread=THREAD, agent=False):
     session = {'id': thread, 'session_id': SESSION, 'base_instructions': {'text': 'SOURCE_BASE_INSTRUCTIONS'},
                'source': 'cli', 'agent_role': role}
     if role:
@@ -46,7 +46,7 @@ def fixture(model='gpt-6-sol', effort='high', role=None, thread=THREAD):
                {'type': 'event_msg', 'payload': {'type': 'task_started', 'turn_id': TURN}},
                {'type': 'turn_context', 'payload': {'turn_id': TURN, 'model': model, 'effort': effort}}]
     history = [item('EARLIEST_CONSTRAINT 保留约束')]
-    if role:
+    if role or agent:
         history.append(agent_item())
     history += [item('uncompacted turn ' + str(i)) for i in range(80)]
     history += [{'type': 'reasoning', 'summary': [], 'encrypted_content': 'opaque-unchanged-123'},
@@ -241,7 +241,7 @@ public class CodexFixture {
         return path
 
     def test_multiple_rollouts_select_current_call_without_merging_history(self):
-        records, meta, history = fixture(model='gpt-6.1-terra', effort='medium')
+        records, meta, history = fixture(model='gpt-6.3-astra', effort='medium')
         older = copy.deepcopy(records)
         older[1]['payload']['turn_id'] = older[2]['payload']['turn_id'] = 'older-turn'
         older[3]['payload'] = item('UNRELATED_OLDER_HISTORY')
@@ -392,15 +392,15 @@ public class CodexFixture {
                 self.assertEqual(result['code'], 'unsupported_content', result)
                 self.assertFalse((self.root / 'injected.json').exists())
 
-    def test_delegate_trigger_metadata(self):
-        records, meta, history = fixture('gpt-6-luna', 'max', 'ca_worker_mainstay_m')
+    def test_agent_message_trigger_metadata(self):
+        records, meta, history = fixture('gpt-6-luna', 'max', agent=True)
         records.insert(1, {'type': 'inter_agent_communication_metadata', 'payload': {'trigger_turn': True}})
         result = self.call(records, meta)
         self.assertEqual(result['status'], 'succeeded', result)
         self.assertEqual(json.loads((self.root / 'injected.json').read_text())[:-1], history)
 
-    def test_delegate_encrypted_content_changed(self):
-        records, meta, history = fixture('gpt-6-luna', 'max', 'ca_worker_mainstay_m')
+    def test_agent_message_encrypted_content_changed(self):
+        records, meta, history = fixture('gpt-6-luna', 'max', agent=True)
         result = self.call(records, meta, 'changed-agent-content')
         self.assertEqual(result['status'], 'failed', result)
         self.assertEqual(result['code'], 'context', result)
@@ -788,9 +788,9 @@ for api in ('CreateJobObjectW', 'SetInformationJobObject', 'AssignProcessToJobOb
     setattr(Boundary, 'test_windows_cleanup_' + api, cleanup_case(api))
 
 
-def route_case(model, effort, role, expected):
+def route_case(model, effort, expected):
     def test(self):
-        records, meta, _ = fixture(model, effort, role)
+        records, meta, _ = fixture(model, effort)
         result = self.call(records, meta)
         self.assertEqual(result['status'], 'succeeded', result)
         self.assertEqual(result['actual'], dict(zip(('model', 'effort'), expected)))
@@ -798,67 +798,43 @@ def route_case(model, effort, role, expected):
     return test
 
 
+# The consultant runs the caller's own dial; a host effort alias maps to its comparison effort.
 for name, values in {
-    'mainstay': ('gpt-6-luna', 'max', 'ca_worker_mainstay_m', ('gpt-6.2-sol', 'medium')),
-    'mainstay_sol_6_2': ('gpt-6.2-sol', 'high', 'ca_worker_mainstay_h', ('gpt-6.2-sol', 'high')),
-    'crux': ('gpt-6.2-sol', 'xhigh', 'ca_explorer_crux_h', ('gpt-6.2-sol', 'xhigh')),
-    'crux_astra': ('gpt-6.2-astra', 'low', 'ca_worker_crux_h', ('gpt-6.2-astra', 'high')),
-    'rescue': ('gpt-6.2-astra', 'high', 'ca_worker_rescue_h', ('gpt-6.2-astra', 'xhigh')),
-    'rescue_sol_6_2': ('gpt-6.2-sol', 'max', 'ca_worker_rescue_m', ('gpt-6.2-sol', 'max')),
-    'primary_astra': ('gpt-6.2-astra', 'xhigh', None, ('gpt-6.2-astra', 'xhigh')),
-    'primary_astra_max': ('gpt-6.2-astra', 'max', None, ('gpt-6.2-astra', 'xhigh')),
-    'primary_astra_ultra': ('gpt-6.2-astra', 'ultra', None, ('gpt-6.2-astra', 'xhigh')),
-    'primary_sol': ('gpt-6-sol', 'high', None, ('gpt-6.2-sol', 'xhigh')),
-    'primary_sol_6_2': ('gpt-6.2-sol', 'high', None, ('gpt-6.2-sol', 'high')),
-    'primary_sol_6_2_max': ('gpt-6.2-sol', 'max', None, ('gpt-6.2-sol', 'max')),
-    'primary_sol_6_2_ultra': ('gpt-6.2-sol', 'ultra', None, ('gpt-6.2-sol', 'xhigh')),
-    'primary_unknown': ('gpt-5.6-terra', 'high', None, ('gpt-6.2-sol', 'xhigh')),
-    'primary_legacy_sol': ('gpt-6.1-sol', 'high', None, ('gpt-6.2-sol', 'high')),
-    'primary_legacy_astra': ('gpt-6-astra', 'xhigh', None, ('gpt-6.2-astra', 'xhigh')),
-    'primary_medium': ('gpt-6.2-astra', 'medium', None, ('gpt-6.2-astra', 'medium')),
+    'luna_max': ('gpt-6-luna', 'max', ('gpt-6-luna', 'max')),
+    'sol_high': ('gpt-6.2-sol', 'high', ('gpt-6.2-sol', 'high')),
+    'astra_low': ('gpt-6.3-astra', 'low', ('gpt-6.3-astra', 'low')),
+    'astra_medium': ('gpt-6.3-astra', 'medium', ('gpt-6.3-astra', 'medium')),
+    'astra_ultra': ('gpt-6.2-astra', 'ultra', ('gpt-6.2-astra', 'xhigh')),
 }.items():
     setattr(Boundary, 'test_route_' + name, route_case(*values))
 
 
-def segment_case(mutation, expected=None):
+def test_route_uncatalogued_model(self):
+    records, meta, _ = fixture('gpt-5.6-terra', 'high')
+    result = self.call(records, meta)
+    self.assertEqual(result['status'], 'failed', result)
+    self.assertEqual(result['code'], 'catalog', result)
+    self.assertEqual(result['expected'], {'model': 'gpt-5.6-terra', 'effort': 'high'})
+    self.assertFalse((self.root / 'injected.json').exists())
+
+
+Boundary.test_route_uncatalogued_model = test_route_uncatalogued_model
+
+
+def delegate_case(role):
     def test(self):
-        path = self.plugin / 'skills/orchestration/references/routing-profile.md'
-        original = path.read_text()
-        changed = mutation(original)
-        self.assertNotEqual(original, changed)
-        path.write_text(changed)
-        records, meta, _ = fixture('gpt-6-luna', 'max')
+        records, meta, _ = fixture('gpt-6.3-astra', 'medium', role)
         result = self.call(records, meta)
-        if expected is None:
-            self.assertEqual(result['status'], 'failed', result)
-            self.assertEqual(result['code'], 'profile', result)
-            self.assertNotIn('advice', result)
-            self.assertFalse((self.root / 'injected.json').exists())
-        else:
-            self.assertEqual(result['status'], 'succeeded', result)
-            self.assertEqual(result['actual'], dict(zip(('model', 'effort'), expected)))
+        self.assertEqual(result['status'], 'failed', result)
+        self.assertEqual(result['code'], 'route', result)
+        self.assertIn('serves only the primary', result['message'])
+        self.assertIsNone(result['expected'])
+        self.assertFalse((self.root / 'injected.json').exists())
     return test
 
 
-SEGMENT_ROWS = ('| `gpt-6-luna` | `starter` |\n'
-                '| — | `midrange` |\n'
-                '| `gpt-6.2-sol` | `premium` |\n'
-                '| `gpt-6.1-sol` | `premium` |\n'
-                '| `gpt-6.2-astra` | `flagship` |\n'
-                '| `gpt-6-astra` | `flagship` |\n')
-for name, mutation, expected in [
-    ('missing_table', lambda p: p.replace(SEGMENT_ROWS, ''), None),
-    ('missing_model', lambda p: p.replace('| `gpt-6-luna` | `starter` |\n', ''), None),
-    ('duplicate_model', lambda p: p.replace(SEGMENT_ROWS, SEGMENT_ROWS + '| `gpt-6-luna` | `premium` |\n'), None),
-    ('unknown_segment', lambda p: p.replace('| `gpt-6-luna` | `starter` |', '| `gpt-6-luna` | `unknown` |'), None),
-    ('row_order', lambda p: p.replace(SEGMENT_ROWS, ''.join(reversed(SEGMENT_ROWS.splitlines(keepends=True)))),
-     ('gpt-6.2-sol', 'medium')),
-    ('same_segment', lambda p: p.replace('| `gpt-6.2-sol` | `premium` |', '| `gpt-6.2-sol` | `starter` |'),
-     ('gpt-6.2-sol', 'max')),
-    ('changed_segment', lambda p: p.replace('| `gpt-6-luna` | `starter` |', '| `gpt-6-luna` | `flagship` |'),
-     ('gpt-6.2-astra', 'xhigh')),
-]:
-    setattr(Boundary, 'test_segments_' + name, segment_case(mutation, expected))
+for role in ('ca_explorer', 'ca_advisor', 'probe_entry'):
+    setattr(Boundary, 'test_route_delegate_' + role, delegate_case(role))
 
 
 def image_case(tool_type, scenario, detail, code):

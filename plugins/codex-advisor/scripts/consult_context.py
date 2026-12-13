@@ -390,70 +390,28 @@ def reconstruct(home, meta):
         raise
 
 
-def model_segments(profile):
-    segments = ('starter', 'midrange', 'premium', 'flagship')
-    placements = re.findall(r'^\|\s*`(gpt-[^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*$', profile, re.M)
-    require(bool(placements), 'profile', 'Routing profile model segments are unavailable.')
-    models = {}
-    for model, segment in placements:
-        require(segment in segments, 'profile', 'Routing profile model segment is unknown.')
-        require(model not in models, 'profile', 'A routing profile model has duplicate segments.')
-        models[model] = segments.index(segment)
-    return models
-
-
 def load_profile(plugin):
     profile = (plugin / 'skills/orchestration/references/routing-profile.md').read_text(encoding='utf-8')
     rows = dict((name, (model, [e.strip().rstrip('*') for e in efforts.split(',')]))
                 for name, model, efforts in re.findall(
                     r'`(ca_[a-z0-9_]+)`\s+(gpt-[^\s\[]+)\[([^\]]+)\]', profile))
-    models = model_segments(profile)
     ordering = re.search(r'Compare effort second:\s*([^\n]+)\.', profile)
     require(ordering is not None, 'profile', 'Routing profile effort ordering is unavailable.')
-    require(all(model in models for model, _ in rows.values()),
-            'profile', 'A routing profile model is missing from the segment table.')
-    unknown = re.search(r'absent\s+from\s+this\s+profile\s+uses\s+(gpt-[^\s\[]+)\[([a-z]+)\]', profile)
-    advisors = {(model, effort) for name, (model, allowed) in rows.items()
-                if name.startswith('ca_advisor_') for effort in allowed}
-    require(unknown is not None and (unknown[1], unknown[2]) in advisors,
-            'profile', 'Routing profile fallback for an unknown model is not an Advisor dial.')
     efforts = ordering[1].split(' < ')
     aliases = dict(re.findall(r'^\|\s*`([a-z]+)`\s*\|\s*`([a-z]+)`\s*\|\s*$', profile, re.M))
     require(all(alias not in efforts and value in efforts for alias, value in aliases.items()),
             'profile', 'Routing profile host effort mapping is invalid.')
-    return rows, models, efforts, (unknown[1], unknown[2]), aliases
-
-
-def advisor_dial(profile, model, effort, tier=None):
-    # The lowest Advisor dial not weaker than the caller, else the strongest; a tier limits it to one cell.
-    # Only a primary can carry a model absent from the segment table; it takes the fallback dial.
-    rows, models, efforts, unknown, aliases = profile
-    effort = aliases.get(effort, effort)
-    dials = [(candidate, level) for name, (candidate, allowed) in rows.items()
-             if name.startswith('ca_advisor_') and tier in (None, name.split('_')[2]) for level in allowed]
-    require(bool(dials), 'profile', 'No advisor dials are configured.')
-    dials.sort(key=lambda d: (models[d[0]], efforts.index(d[1])))
-    if model not in models:
-        return unknown
-    rank = (models[model], efforts.index(effort))
-    return next((d for d in dials if (models[d[0]], efforts.index(d[1])) >= rank), dials[-1])
+    return rows, efforts, aliases
 
 
 def route(plugin, caller):
-    profile = load_profile(plugin)
-    rows, _, efforts, _, aliases = profile
-    role = caller['role']
-    if role:
-        require(role in rows and role.startswith(('ca_worker_', 'ca_explorer_')),
-                'route', 'Caller role is not a supported consultation entry.')
-        require(caller['model'] == rows[role][0] and caller['effort'] in rows[role][1],
-                'route', 'Caller entry actual dial is outside its routing profile.')
-        chosen = advisor_dial(profile, caller['model'], caller['effort'], role.split('_')[2])
-    else:
-        require(not isinstance(caller['source'], dict), 'route', 'A delegate is missing its entry identity.')
-        if caller['effort'] not in efforts and caller['effort'] not in aliases:
-            raise Failure('route', 'Caller effort is not in the qualified ordering.',
-                          details={'caller': {'model': caller['model'], 'effort': caller['effort']},
-                                   'allowedEfforts': efforts + list(aliases)})
-        chosen = advisor_dial(profile, caller['model'], caller['effort'])
-    return dict(zip(('model', 'effort'), chosen))
+    # The consultant runs the caller's own dial, so it is never weaker than the caller.
+    require(not caller['role'] and not isinstance(caller['source'], dict),
+            'route', 'Process consultation serves only the primary agent; a native entry or delegate cannot call it.')
+    _, efforts, aliases = load_profile(plugin)
+    effort = aliases.get(caller['effort'], caller['effort'])
+    if effort not in efforts:
+        raise Failure('route', 'Caller effort is not in the qualified ordering.',
+                      details={'caller': {'model': caller['model'], 'effort': caller['effort']},
+                               'allowedEfforts': efforts + list(aliases)})
+    return {'model': caller['model'], 'effort': effort}

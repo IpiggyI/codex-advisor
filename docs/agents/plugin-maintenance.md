@@ -170,8 +170,9 @@ modification times do not select a snapshot. The selected bytes undergo the same
 complete validation as a single-file snapshot, without rereading or merging files. Reconstruction stops
 before the unfinished consultation item, including when that item is the host's
 code-mode wrapper. The caller's tool inventory is not
-forwarded. The server applies the routing profile's consultation mapping to the
-caller's host-recorded dial. The component uses native Codex authentication. It
+forwarded. The consultant runs the caller's host-recorded dial, with effort mapped
+through the routing profile's host aliases; a caller with a native entry identity
+fails at the route step. The component uses native Codex authentication. It
 does not parse credential values or copy credential files.
 
 The history policy table declares `preserve`, `capability`, `control`, `hosted`, or `reject` for each
@@ -395,14 +396,11 @@ enforce route admission; the caller must check eligibility manually and report
 the automatic gate as unverified.
 ADR-0006 records the trust boundary and the probe that exercised it.
 
-`SessionStart` injects the exact selected canonical posture block and adoption
-block, including on resume and compaction. It compares the session's exact model
-id with the advisor model that the routing profile's consultation mapping
-selects for it. The event carries no effort, so the hook applies the mapping at
-every effort; if the selected advisor model depends on effort, missing selection
-evidence leaves the work pending.
-Native delegate identity excludes a second posture injection; entries carry their
-own posture. Missing session identity also leaves the work pending.
+`SessionStart` injects the canonical posture block and adoption block, unchanged,
+into an interactive primary, including on resume and compaction. A session whose
+header source is `exec`, and a native delegate, receive nothing; entry templates
+carry no posture. The hook reads no routing profile. Missing session identity
+leaves the work pending.
 
 `PreToolUse` matches `collaborationspawn_agent`, `collaborationfollowup_task`, and
 `collaborationsend_message`. It reads the route declaration from the visible assistant
@@ -472,8 +470,8 @@ sh tests/verify.sh --hooks
 
 The installation group covers the installer, the seventeen entry templates, the
 manifest, and the routing profile's names/models/pins against those templates. It
-also checks canonical posture equality, advisor exclusion, and same-role identity
-outside the posture section, with negative fixtures. It includes a negative fixture
+also checks that no entry or twin carries a consultation posture, with a negative
+fixture. It includes a negative fixture
 for a model mismatch and checks that other files in the target stay untouched.
 The runtime group drives the inspector from all seventeen templates and covers its
 options, template-derived expectations, rejection paths, and emitted metadata.
@@ -551,11 +549,7 @@ and the account's callable dials. Then change the affected template's `model` or
 `model_reasoning_effort` and the routing profile's table together, run
 `sh tests/verify.sh`, and repeat the live route check for
 every affected entry. Model-generation changes stay confined to the profile and
-templates unless the role or tier contract also changes. Each model in the
-segment table must reach one Advisor model at every effort, and each entry one Advisor
-model at every effort it allows: `SessionStart` sees no effort, and an entry
-carries a single posture.
+templates unless the role or tier contract also changes.
 
 A segment-only change updates the segment table without changing entry models
-or efforts. Re-check the affected consultation mappings and canonical postures;
-if a selected Advisor dial changes, repeat the affected live route checks.
+or efforts.

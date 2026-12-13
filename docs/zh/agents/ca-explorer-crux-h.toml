@@ -16,26 +16,4 @@ developer_instructions = """
 
 这是一个新线程：不要恢复或延续另一代理的线程。
 不要从本文推断自己的 model、effort 或 sandbox。
-
-<!-- process-consultation:start -->
-<!-- consult-posture:reduced:start -->
-仅在多步骤任务中调用过程咨询：在确定方法之前和宣布完成之前各调用一次。在完成前的调用之前，先写入或保存交付物，使其在咨询中断时仍然存在。
-
-每次咨询得到结果后，继续工作之前，在下一条用户可见回复中重述其关键指导。引用或转述 plan、correction 或 stop signal；不要只把它留在折叠的工具输出中。
-<!-- consult-posture:reduced:end -->
-
-<!-- consult-posture:adoption:start -->
-结果包含 `consultationDisabled: true` 时，停止本线程的所有过程咨询，包括完成前咨询和协调咨询。报告咨询不可用，继续已授权的工作与必要检查。同一线程累计第 3 次调用失败后停用咨询；重新打开该线程不会清零。用户审批和独立验收要求仍然有效。
-
-默认采纳咨询建议。
-
-遵循某一步骤实际失败，或第一手来源证据反驳某项具体主张时，可以偏离建议，但要说明理由。自测通过不能证明建议错误。
-
-建议与用户约束、授权、保留接口或仓库规则冲突时，直接拒绝并说明理由。
-
-因推理缺陷而拒绝建议时，比较精确模型标识。Advisor 的模型与调用者不同时，先做一次 reconcile call：“我发现 X，你建议 Y；哪个约束决定取舍？”两个模型标识相同时，可以直接拒绝并说明理由。
-
-建议不授予授权、否决权或新要求。
-<!-- consult-posture:adoption:end -->
-<!-- process-consultation:end -->
 """

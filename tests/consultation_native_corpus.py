@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 from consultation_corpus_replay import CallBatch, default_roots, replay_boundary
 from consultation_loopback import local_home
 import consult_native as native
-from consult_context import Failure, ITEM_POLICY, load_profile, advisor_dial
+from consult_context import Failure, ITEM_POLICY, load_profile
 
 PLUGIN = Path(__file__).resolve().parents[1] / 'plugins/codex-advisor'
 
@@ -182,13 +182,10 @@ def discover_request_modes():
 
 
 def expected_dial(caller, mode):
-    profile = load_profile(PLUGIN)
-    model, effort = advisor_dial(profile, caller['model'], caller['effort'])
-    if model not in mode['advisorModels']:
-        model, efforts = next((model, efforts) for name, (model, efforts) in profile[0].items()
-                              if name.startswith('ca_advisor_') and model in mode['advisorModels'])
-        effort = efforts[0]
-    return {'model': model, 'effort': effort}
+    # The consultant runs the caller's dial; a caller model outside this request mode is swapped for one inside it.
+    _, _, aliases = load_profile(PLUGIN)
+    model = caller['model'] if caller['model'] in mode['advisorModels'] else mode['advisorModels'][0]
+    return {'model': model, 'effort': aliases.get(caller['effort'], caller['effort'])}
 
 
 def verify_excluded_requests(requests):

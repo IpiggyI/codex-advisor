@@ -21,8 +21,6 @@ MANIFEST = json.loads((PLUGIN / 'hooks/hooks.json').read_text())
 REFERENCES = PLUGIN / 'skills/orchestration/references'
 CANONICAL = (REFERENCES / 'consult-posture.md').read_text()
 PROFILE = (REFERENCES / 'routing-profile.md').read_text()
-POSTURES = {'gpt-6.2-sol': 'reduced', 'gpt-6.2-astra': 'reduced', 'gpt-6.1-sol': 'full', 'gpt-6-astra': 'full',
-            'gpt-6-sol': 'full', 'gpt-5.6-terra': 'full'}
 assert set(MANIFEST['hooks']) == {'SessionStart', 'PreToolUse', 'PostToolUse'}
 for hook in (hook for groups in MANIFEST['hooks'].values() for group in groups for hook in group['hooks']):
     # Windows runs hook commands in PowerShell, which reads the plugin root as $env:PLUGIN_ROOT.
@@ -117,15 +115,23 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-hooks-test-') as director
     write(parent, [FIXTURE['parent']])
     session = {**FIXTURE['session'], 'transcript_path': str(parent)}
     dispatch = {**FIXTURE['dispatch'], 'transcript_path': str(parent)}
-    for model, variant in POSTURES.items():
-        for source in ('startup', 'resume', 'compact', 'clear'):
-            event = {**session, 'model': model, 'source': source}
-            assert run(event) == block(variant) + '\n\n' + block('adoption')
-    assert run({**session, 'agent_id': 'child'}) is None
+    posture = block('reduced') + '\n\n' + block('adoption')
+    assert 'consult-posture:full' not in CANONICAL
+    for interactive in ('cli', 'vscode'):
+        write(parent, [{**FIXTURE['parent'], 'payload': {**FIXTURE['parent']['payload'], 'source': interactive}}])
+        for model in ('gpt-6.3-astra', 'gpt-6-luna', 'gpt-5.6-terra'):
+            for source in ('startup', 'resume', 'compact', 'clear'):
+                assert run({**session, 'model': model, 'source': source}) == posture
+        assert run({key: value for key, value in session.items() if key != 'model'}) == posture
+        assert run({**session, 'agent_id': 'child'}) is None
+    interactive_parent = [{**FIXTURE['parent'], 'payload': {**FIXTURE['parent']['payload'], 'source': 'cli'}}]
+    write(parent, [FIXTURE['parent']])
+    assert FIXTURE['parent']['payload']['source'] == 'exec'
+    for source in ('startup', 'resume'):
+        assert run({**session, 'source': source}) is None
     write(parent, [FIXTURE['child'][0]])
     assert run({**session, 'session_id': FIXTURE['child'][0]['payload']['session_id']}) is None
-    write(parent, [FIXTURE['parent']])
-    pending({**session, 'model': ''})
+    write(parent, interactive_parent)
     pending({**session, 'session_id': 'wrong'})
     pending({**session, 'transcript_path': str(sessions / 'absent.jsonl')})
     copy_plugin = root / 'plugin'
@@ -134,22 +140,14 @@ with tempfile.TemporaryDirectory(prefix='codex-advisor-hooks-test-') as director
     copy_refs.mkdir(parents=True)
     for script in ('advisor-hooks.py', 'consult_context.py', 'run-python.sh'):
         (copy_plugin / 'scripts' / script).write_bytes((PLUGIN / 'scripts' / script).read_bytes())
-    effort_dependent = PROFILE.replace('gpt-6.2-sol[xhigh*, max]', 'gpt-6.2-sol[xhigh]')
-    assert effort_dependent != PROFILE
-    (copy_refs / 'routing-profile.md').write_text(effort_dependent)
+    # Posture selection reads no routing profile: the copy has none and still injects the posture.
     (copy_refs / 'consult-posture.md').write_text(CANONICAL)
-    pending({**session, 'model': 'gpt-6.2-sol'}, plugin=copy_plugin)
-    for broken, reason in ((PROFILE.replace('uses gpt-6.2-sol[xhigh]', 'uses gpt-6.2-sol[low]'), 'not an Advisor dial'),
-                           (PROFILE.replace('| `gpt-6-luna` | `starter` |\n', ''), 'missing from the segment table')):
-        assert broken != PROFILE
-        (copy_refs / 'routing-profile.md').write_text(broken)
-        pending({**session, 'model': 'gpt-5.6-terra'}, plugin=copy_plugin)
-        assert reason in run({**session, 'model': 'gpt-5.6-terra'}, plugin=copy_plugin)
-    (copy_refs / 'routing-profile.md').write_text(PROFILE)
+    assert run(session, plugin=copy_plugin) == posture
     (copy_refs / 'consult-posture.md').write_text('missing canonical blocks')
     pending(session, plugin=copy_plugin)
-    print('PASS: exact canonical full/reduced/adoption, unknown model, resume, delegate exclusion, '
-          'invalid fallback or segment table')
+    write(parent, [FIXTURE['parent']])
+    print('PASS: interactive primary gets the reduced and adoption blocks at any model; exec lane, '
+          'delegate, and child header get none; no routing profile read; missing canonical blocks')
 
     templates = [tomllib.loads(path.read_text()) for path in (PLUGIN / 'agents').glob('*.toml')]
     for template in templates:

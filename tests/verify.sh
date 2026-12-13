@@ -80,67 +80,28 @@ def require_profile_templates(profile_text, template_data):
 require_profile_templates(profile, shipped)
 profile_set, table_dials = parse_profile(profile)
 expected_entries = len(profile_set)
-sys.path.insert(0, str(scripts))
-from consult_context import advisor_dial, load_profile
-routing = load_profile(plugin)
+twins = {data['name']: data for path in (repo / 'docs/zh/agents').glob('*.toml')
+         for data in [tomllib.loads(path.read_text())]}
 
-def assigned_advisor(name):
-    # The advisor model an Explorer or Worker entry consults at every effort its cell allows.
-    model, inner = table_dials[name]
-    advisors = {advisor_dial(routing, model, effort.strip().rstrip('*'), name.split('_')[2])[0]
-                for effort in inner.split(',')}
-    assert len(advisors) == 1, name
-    return advisors.pop()
-
-canonical = (plugin / 'skills/orchestration/references/consult-posture.md').read_text()
-section_re = re.compile(r'\n<!-- process-consultation:start -->\n.*?\n<!-- process-consultation:end -->\n', re.S)
-
-def posture_block(variant):
-    return re.search(r'<!-- consult-posture:' + variant + r':start -->.*?<!-- consult-posture:' + variant + r':end -->', canonical, re.S)[0]
-
-def require_postures(entries):
-    by_role = {}
+def require_no_posture(entries):
+    # Native entries carry only their task contract; process consultation serves the interactive primary.
     for name, data in entries.items():
-        role = name.split('_')[1]
         body = data['developer_instructions']
-        sections = section_re.findall(body)
-        if role == 'advisor':
-            assert not sections and 'consult-posture:' not in body, name
-        else:
-            variant = 'reduced' if data['model'] == assigned_advisor(name) else 'full'
-            expected = ('\n<!-- process-consultation:start -->\n' + posture_block(variant) +
-                        '\n\n' + posture_block('adoption') + '\n<!-- process-consultation:end -->\n')
-            assert sections == [expected], name
-        outside = section_re.sub('', body)
-        assert 'consult-posture:' not in outside and 'process-consultation:' not in outside, name
-        by_role.setdefault(role, []).append(outside)
-    for role, bodies in by_role.items():
-        assert all(body == bodies[0] for body in bodies), role
+        assert 'consult-posture:' not in body and 'process-consultation:' not in body, name
 
-require_postures(shipped)
-full_name = next(name for name, data in shipped.items() if name.startswith('ca_worker_') and
-                 data['model'] != assigned_advisor(name))
-advisor_name = next(name for name in shipped if name.startswith('ca_advisor_'))
-for mutation in ('one-character', 'wrong-variant', 'advisor-section'):
-    changed = {name: dict(data) for name, data in shipped.items()}
-    body = changed[full_name]['developer_instructions']
-    if mutation == 'one-character':
-        changed[full_name]['developer_instructions'] = body.replace(posture_block('full'), posture_block('full') + 'x')
-    elif mutation == 'wrong-variant':
-        changed[full_name]['developer_instructions'] = body.replace(posture_block('full'), posture_block('reduced'))
-    else:
-        changed[advisor_name]['developer_instructions'] += section_re.findall(body)[0]
+require_no_posture(shipped)
+require_no_posture(twins)
+for label, entries in (('shipped', shipped), ('twin', twins)):
+    changed = {name: dict(data) for name, data in entries.items()}
+    victim = sorted(changed)[0]
+    changed[victim]['developer_instructions'] += '\n<!-- process-consultation:start -->\n<!-- process-consultation:end -->\n'
     try:
-        require_postures(changed)
+        require_no_posture(changed)
     except AssertionError:
         pass
     else:
-        raise AssertionError('posture check accepted ' + mutation)
-print('PASS: canonical posture, advisor exclusion, outside-section identity, three negative posture fixtures')
-canonical = (repo / 'docs/zh/skills/orchestration/references/consult-posture.md').read_text()
-twins = {data['name']: data for path in (repo / 'docs/zh/agents').glob('*.toml')
-         for data in [tomllib.loads(path.read_text())]}
-require_postures(twins)
+        raise AssertionError('posture check accepted a %s entry with a posture section' % label)
+print('PASS: no shipped entry or twin carries a consultation posture; negative fixture rejected')
 
 mutated_shipped = {name: dict(data) for name, data in shipped.items()}
 mutated_name = sorted(mutated_shipped)[0]

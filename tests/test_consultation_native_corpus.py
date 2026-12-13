@@ -125,8 +125,10 @@ class RequestModes(unittest.TestCase):
         modes, missing = corpus.modes_from_catalog(profile, models)
         self.assertEqual([m['use_responses_lite'] for m in modes], [True, False])
         self.assertEqual(missing, [])
-        self.assertEqual(corpus.expected_dial({'model': 'gpt-6.2-sol', 'effort': 'high'}, modes[1])['model'],
-                         'gpt-6.2-astra')
+        self.assertEqual(corpus.expected_dial({'model': 'gpt-6.2-sol', 'effort': 'high'}, modes[1]),
+                         {'model': 'gpt-6.2-astra', 'effort': 'high'})
+        self.assertEqual(corpus.expected_dial({'model': 'gpt-6.2-astra', 'effort': 'ultra'}, modes[1]),
+                         {'model': 'gpt-6.2-astra', 'effort': 'xhigh'})
         with self.assertRaises(Failure):
             corpus.modes_from_catalog(profile, models[:1])
 

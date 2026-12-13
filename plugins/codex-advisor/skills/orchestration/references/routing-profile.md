@@ -43,17 +43,6 @@ Seven entries pin `model_reasoning_effort` because their cell has one effort:
 `ca_advisor_rescue_h`. The other ten omit it and leave effort to the caller.
 Every entry pins its model.
 
-## Consultation mapping
-
-An Explorer or Worker entry consults at the lowest dial in its tier's Advisor
-cell that is not weaker than its own dial; if none is, it uses that cell's
-strongest dial. The Advisor has no consultation ladder of its own.
-
-A primary consults at the lowest Advisor dial in any tier that is not weaker
-than the primary's dial. If no Advisor dial is not weaker, use
-gpt-6.2-astra[xhigh]. A primary whose exact model id is absent from this profile
-uses gpt-6.2-sol[xhigh].
-
 ## Acceptance mapping
 
 Delegated work uses the Advisor cell of the highest tier that built it, at the
