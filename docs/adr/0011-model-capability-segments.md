@@ -4,6 +4,8 @@ status: accepted
 
 # Model capability segments
 
+Model capability segments are superseded by [Explorer and advisor only; the primary carries the main line](0013-explorer-and-advisor-only.md).
+
 ## Decision
 
 Rank models by four segments: `starter`, `midrange`, `premium`, and

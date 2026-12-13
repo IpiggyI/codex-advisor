@@ -4,6 +4,8 @@ status: accepted
 
 # Acceptance ownership, named check executors, verification batches, and check selection
 
+The delegated check run on a Worker entry in this record is superseded by [Explorer and advisor only; the primary carries the main line](0013-explorer-and-advisor-only.md): the primary runs writing checks itself, and an Explorer may run a check that writes nothing. The other rules stand.
+
 ## Decision
 
 Acceptance stays with the primary and separates the duties it cannot hand over from the work it can.

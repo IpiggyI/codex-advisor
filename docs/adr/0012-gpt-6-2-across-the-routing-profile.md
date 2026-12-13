@@ -4,6 +4,8 @@ status: accepted
 
 # GPT-6.2 across the routing profile
 
+The `0.4.0` reservation for the grok lane and the segment-table placements in this record are superseded by [Explorer and advisor only; the primary carries the main line](0013-explorer-and-advisor-only.md).
+
 ## Decision
 
 `gpt-6.2-sol` replaces `gpt-6.1-sol` and `gpt-6.2-astra` replaces `gpt-6-astra`

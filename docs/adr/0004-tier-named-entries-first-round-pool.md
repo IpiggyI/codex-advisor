@@ -4,6 +4,8 @@ status: accepted
 
 # Tier-named native entries, first-round pool with a gated senior tier, and a self-updating installer
 
+The tier-named native entries in this record are superseded by [Explorer and advisor only; the primary carries the main line](0013-explorer-and-advisor-only.md).
+
 ## Decision
 
 Native entries are named by role and capability tier, not by model: `ca_explorer_light`, `ca_explorer_standard_m`, `ca_explorer_standard_h`, `ca_explorer_senior`, `ca_worker_light`, `ca_worker_standard_m`, `ca_worker_standard_h`, `ca_worker_senior`, `ca_advisor_light`, `ca_advisor_standard`, `ca_advisor_senior`. A tier that lists two models gets two entries; `_m` is the default candidate and `_h` the stronger alternative (`_l` is reserved for a cheaper one). Every entry pins its model. An entry pins its reasoning effort only when its cell allows a single effort; otherwise the caller passes the effort per spawn. The eight model-named entries of 0.1.0 are retired.

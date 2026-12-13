@@ -4,6 +4,8 @@ status: accepted
 
 # Mainstay, crux, rescue, and process consultation
 
+The three tiers and their escalation path, consultation by workers and Explorers, posture selection by model identity, the tier-based acceptance dial, and the `0.4.0` reservation for the grok lane in this record are superseded by [Explorer and advisor only; the primary carries the main line](0013-explorer-and-advisor-only.md). The consultation mechanism and dispatch verification stand.
+
 ## Decision
 
 The capability tiers are `mainstay`, `crux`, and `rescue`. New work starts in

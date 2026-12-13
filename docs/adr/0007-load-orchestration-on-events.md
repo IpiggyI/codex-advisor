@@ -4,6 +4,8 @@ status: accepted
 
 # Load the orchestration skill on events
 
+The skill-description events for Architect mode, delegated work, and delegate posture in this record are superseded by [Explorer and advisor only; the primary carries the main line](0013-explorer-and-advisor-only.md).
+
 ## Decision
 
 The skill description names the events that need the skill body: a primary is
